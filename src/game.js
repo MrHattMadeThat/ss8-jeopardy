@@ -1,4 +1,5 @@
 import { VALUES, CATEGORIES, GROUPS, FINALS, BOARD_SIZE, cluesFor } from './content.js';
+import { WEATHER, SURPRISES, PLUNDER, DARES, BOTTLES } from './surprises.js';
 import { PLATES, VIGNETTES } from './plates.js';
 import { sfx, isMuted, setMuted } from './audio.js';
 import { toCsv, downloadCsv, localDateStamp } from './scores.js';
@@ -27,7 +28,9 @@ const btn = (text, cls, onClick) => {
   return b;
 };
 
+const withSign = (n) => (n > 0 ? '+' : '') + fmtPts(n);
 const fmtPts = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-CA');
+const GHOST_MS = 3800;
 const keyOf = (c, r) => `${c}-${r}`;
 
 function shuffleIndices(n) {
@@ -76,6 +79,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     seconds: 25,
     stealRule: 'classroom',
     ddCount: 2,
+    weather: 'choppy',
     cats: [...TERM_IDS],
     names: [],
   };
@@ -87,6 +91,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   let timer = null;
   let ddDraft = null;
   let selectedTeam = null;
+  let playEntrance = false; // a surprise's animation runs once, not every time the page redraws
 
   // ------------------------------------------------------------------ storage
 
@@ -98,6 +103,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       if (raw && raw.mode === mode && Array.isArray(raw.teams) && raw.teams.length >= 2) {
         // Games saved before the board could be changed were always the six term categories.
         raw.board ||= TERM_IDS.map((id) => ({ id, picks: VALUES.map(() => 0) }));
+        raw.events ||= {};
+        raw.values ||= {};
         const clueExists = raw.board.every((b) => catById(b.id) && VALUES.every((_, r) => cluesFor(catById(b.id), r)[b.picks[r]]));
         return clueExists ? raw : null;
       }
@@ -126,6 +133,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       setup.stealRule = saved.stealRule || 'classroom';
       setup.names = saved.teams.map((t) => t.name);
       setup.ddCount = saved.dd.length;
+      if (mode === 'class') setup.weather = saved.weather || 'choppy';
       setup.cats = saved.board.map((b) => b.id);
     } else {
       setup.teamCount = mode === 'duel' ? 2 : Math.max(2, setup.teamCount || 4);
@@ -164,20 +172,33 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   // ------------------------------------------------------------------ helpers
 
+  // What a square is worth now. The Ghost Ship swaps values, and the Kraken multiplies the square it holds.
+  const worth = (key) => {
+    const base = state.values[key] ?? VALUES[Number(key.split('-')[1])];
+    return state.kraken?.key === key ? base * state.kraken.times : base;
+  };
+  const unplayed = () => {
+    const keys = [];
+    for (let c = 0; c < BOARD_SIZE; c++) VALUES.forEach((_, r) => { if (!state.used[keyOf(c, r)]) keys.push(keyOf(c, r)); });
+    return keys;
+  };
+  const anyOf = (list) => list[Math.floor(Math.random() * list.length)];
+
   const clueAt = (key) => {
     const [c, r] = key.split('-').map(Number);
     const { id, picks } = state.board[c];
     const cat = catById(id);
-    return { c, r, cat, clue: cluesFor(cat, r)[picks[r]], value: VALUES[r] };
+    return { c, r, cat, clue: cluesFor(cat, r)[picks[r]], value: worth(key) };
   };
 
   const totalSquares = () => BOARD_SIZE * VALUES.length;
   const finalQuestion = () => FINALS[state.fj?.question ?? 0];
 
   // Class games: once the first team misses, every other team writes an answer.
+  // On the Kraken's square everyone writes from the start (o.everyone).
   const isWrittenSteal = () => {
     const o = state.open;
-    return !!o && state.mode === 'class' && !o.dd && !o.revealed && o.tried.length > 0;
+    return !!o && state.mode === 'class' && !o.dd && !o.revealed && (o.everyone || o.tried.length > 0);
   };
   const allUsed = () => Object.keys(state.used || {}).length >= totalSquares();
 
@@ -186,16 +207,27 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     if (!o) return null;
     if (o.dd) return o.dd.team;
     if (state.mode === 'duel') return o.buzzed;
-    return o.tried.length ? null : state.control;
+    return o.tried.length || o.everyone ? null : state.control;
   }
 
-  function startNewGame({ mode, names, seconds, stealRule, ddCount, cats }) {
+  function startNewGame({ mode, names, seconds, stealRule, ddCount, cats, weather }) {
     const board = CATEGORIES.filter((cat) => cats.includes(cat.id)).map((cat) => ({
       id: cat.id,
       picks: VALUES.map((_, r) => pickFresh(`${cat.id}-${r}`, cluesFor(cat, r).map((_, i) => i))),
     }));
     // At most one Daily Double in a category, and never on a 100.
     const dd = shuffleIndices(BOARD_SIZE).slice(0, ddCount).map((c) => keyOf(c, 1 + Math.floor(Math.random() * 4)));
+    // Surprises go behind squares with no Gamble. The Ghost Ship needs a big square to haunt.
+    const free = shuffleIndices(BOARD_SIZE * VALUES.length)
+      .map((i) => keyOf(i % BOARD_SIZE, Math.floor(i / BOARD_SIZE)))
+      .filter((key) => !dd.includes(key));
+    const events = {};
+    if (mode === 'class') {
+      for (const id of WEATHER.find((w) => w.id === weather).surprises) {
+        const at = free.findIndex((key) => id !== 'ghost' || Number(key.split('-')[1]) >= 3);
+        events[free.splice(at, 1)[0]] = id;
+      }
+    }
     state = {
       screen: 'board',
       mode,
@@ -205,6 +237,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       teams: names.map((name) => ({ name, score: 0 })),
       control: 0,
       board,
+      weather,
+      events,
+      values: {},
+      kraken: null,
       used: {},
       dd,
       open: null,
@@ -308,9 +344,17 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     markSeen(`${cat.id}-${r}`, state.board[c].picks[r], cluesFor(cat, r).length);
     const isDD = state.dd.includes(key);
     const isDuel = state.mode === 'duel';
+    let event = isDD ? null : state.kraken?.key === key ? 'kraken' : state.events[key] || null;
+    let ghost = null;
+    if (event === 'kraken' && !state.kraken) state.kraken = { key, times: 2 };
+    if (event === 'ghost') {
+      ghost = hauntSquare(key);
+      if (!ghost) event = null; // nothing small left to swap with
+    }
     state.screen = 'clue';
     state.open = {
       key,
+      worth: worth(key),
       tried: [],
       revealed: false,
       last: null,
@@ -319,19 +363,174 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       eliminated: [],
       buzzed: isDuel && isDD ? state.control : null,
       dd: isDD ? { team: state.control, bet: null } : null,
+      event,
+      ghost,
+      intro: !!event && event !== 'ghost',
     };
+    const o = state.open;
     ddDraft = isDD ? { team: state.control, bet: '' } : null;
     selectedTeam = isDuel ? (isDD ? state.control : null) : state.control;
+    playEntrance = isDD || !!event;
     saveState();
     if (isDD) sfx.dailyDouble();
+    else if (event) (sfx[event] || sfx.surprise)();
     else sfx.select();
     render();
-    if (!isDD && !isDuel) startTimer();
+    if (ghost) {
+      // Let the ship go by before the clock starts.
+      setTimeout(() => {
+        if (state.open === o && !timer && !o.revealed && !o.tried.length) startTimer();
+      }, GHOST_MS);
+    } else if (!isDD && !isDuel && !o.intro) startTimer();
+  }
+
+  // ------------------------------------------------------------------ surprises
+
+  // The Ghost Ship: this big square trades values with a small one, in the same category if it can.
+  function hauntSquare(key) {
+    const from = worth(key);
+    const col = key.split('-')[0];
+    const small = unplayed().filter((k) => k !== key && !state.dd.includes(k) && !state.events[k] && state.kraken?.key !== k && worth(k) < from);
+    const lowest = (keys) => keys.filter((k) => worth(k) <= 200);
+    const pool = [lowest(small.filter((k) => k.split('-')[0] === col)), lowest(small), small].find((keys) => keys.length);
+    if (!pool) return null;
+    const other = anyOf(pool);
+    const to = worth(other);
+    state.values[key] = to;
+    state.values[other] = from;
+    return { from, to, other };
+  }
+
+  // Nobody beat it, so the Kraken takes hold of another square, where everyone can see it.
+  function moveKraken() {
+    const times = state.kraken.times + 1;
+    const keys = unplayed().filter((k) => k !== state.open.key && !state.dd.includes(k));
+    const key = anyOf(keys);
+    state.kraken = key ? { key, times } : null;
+    if (key) delete state.events[key];
+  }
+
+  function leaveIntro() {
+    const o = state.open;
+    pushUndo();
+    o.intro = false;
+    if (o.event === 'kraken') o.everyone = true;
+    selectedTeam = defaultTeamForOpenClue();
+    saveState();
+    sfx.select();
+    render();
+    startTimer();
+  }
+
+  function dealDare() {
+    const i = pickFresh('dares', DARES.map((_, n) => n));
+    markSeen('dares', i, DARES.length);
+    state.open.dare = i;
+  }
+
+  function takeDare() {
+    pushUndo();
+    stopTimer();
+    state.open.intro = false;
+    dealDare();
+    saveState();
+    sfx.select();
+    render();
+  }
+
+  function refuseDare() {
+    pushUndo();
+    state.open.intro = false;
+    state.open.event = null;
+    saveState();
+    render();
+    startTimer();
+  }
+
+  function finishDare(did) {
+    const o = state.open;
+    pushUndo();
+    stopTimer();
+    const team = state.control;
+    const points = did ? o.worth : 0;
+    state.teams[team].score += points;
+    state.log.push({ key: o.key, team, result: did ? 'Dare done' : 'Dare missed', points, at: new Date().toISOString() });
+    state.used[o.key] = { by: did ? team : null, how: 'Dare' };
+    o.revealed = true;
+    o.lines = [did ? `${state.teams[team].name} wins ${fmtPts(points)}` : 'So close! No points, but nothing lost.'];
+    o.last = { team, points, right: did };
+    if (did) sfx.correct();
+    else sfx.wrong();
+    saveState();
+    render();
+  }
+
+  // Change several scores at once, and write each change in the log.
+  function applyScores(changes, result) {
+    const at = new Date().toISOString();
+    state.teams.forEach((t, i) => {
+      if (!changes[i]) return;
+      t.score += changes[i];
+      state.log.push({ key: state.open.key, team: i, result, points: changes[i], at });
+    });
+  }
+
+  function openBottle(holder) {
+    const o = state.open;
+    pushUndo();
+    const i = pickFresh('bottles', BOTTLES.map((_, n) => n));
+    markSeen('bottles', i, BOTTLES.length);
+    o.intro = false;
+    o.bottle = { holder, message: i };
+    const { change, others = 0, swap } = BOTTLES[i];
+    if (!swap) {
+      const mine = change(state.teams[holder].score, state.teams.length);
+      const changes = state.teams.map((_, t) => (t === holder ? mine : others));
+      applyScores(changes, 'Bottle');
+      o.lines = [];
+      if (mine) o.lines.push(`${state.teams[holder].name}: ${withSign(mine)}`);
+      if (others) o.lines.push(`Everyone else: ${withSign(others)}`);
+      finishBottle(mine >= 0);
+    } else {
+      sfx.surprise();
+    }
+    saveState();
+    render();
+  }
+
+  function finishBottle(good) {
+    state.open.revealed = true;
+    state.open.good = good;
+    state.used[state.open.key] = { by: null, how: 'Bottle' };
+    if (good) sfx.correct();
+    else sfx.wrong();
+  }
+
+  function swapScores(target) {
+    const o = state.open;
+    pushUndo();
+    const { holder } = o.bottle;
+    const gap = state.teams[target].score - state.teams[holder].score;
+    applyScores(state.teams.map((_, i) => (i === holder ? gap : i === target ? -gap : 0)), 'Bottle swap');
+    o.lines = [`${state.teams[holder].name} and ${state.teams[target].name} trade scores`];
+    finishBottle(gap >= 0);
+    saveState();
+    render();
+  }
+
+  function raid(target) {
+    const o = state.open;
+    pushUndo();
+    applyScores(state.teams.map((_, i) => (i === o.raid.by ? PLUNDER : i === target ? -PLUNDER : 0)), 'Raid');
+    o.raid.from = target;
+    sfx.pirates();
+    saveState();
+    render();
   }
 
   function cancelClue() {
     const o = state.open;
-    if (!o || o.tried.length || o.revealed) return;
+    if (!o || o.tried.length || o.revealed || o.event) return;
     stopTimer();
     pushUndo();
     state.open = null;
@@ -410,7 +609,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
     if (o.dd) {
       points = isRight ? 2 * o.dd.bet : -o.dd.bet;
-      result = isRight ? 'Daily Double right' : 'Daily Double wrong';
+      result = isRight ? 'Gamble right' : 'Gamble wrong';
     } else if (isRight) {
       points = value;
       result = o.tried.length ? 'Steal right' : 'Right';
@@ -435,6 +634,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     if (isRight || o.dd) {
       state.used[o.key] = { by: isRight ? i : null, how: result };
       if (isRight) state.control = i;
+      if (isRight && o.event === 'pirates') o.raid = { by: i, from: null };
       o.revealed = true;
       stopTimer();
     } else {
@@ -482,12 +682,17 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       if (o.tried.includes(i)) return;
       const won = right.includes(i);
       if (won) t.score += each;
-      state.log.push({ key: o.key, team: i, result: won ? 'Steal right' : 'Steal wrong', points: won ? each : 0, at });
+      state.log.push({ key: o.key, team: i, result: `${o.everyone ? 'Kraken' : 'Steal'} ${won ? 'right' : 'wrong'}`, points: won ? each : 0, at });
     });
     // The next pick goes to the team that stole it, or to the lowest score if several did.
     if (right.length) state.control = right.reduce((low, i) => (state.teams[i].score < state.teams[low].score ? i : low));
     state.used[o.key] = { by: right.length === 1 ? right[0] : null, shared: right, how: right.length ? 'Steal' : 'Nobody' };
     o.last = { shared: right, points: each };
+    if (o.everyone) {
+      if (right.length) state.kraken = null;
+      else moveKraken();
+    }
+    if (o.event === 'pirates' && right.length === 1) o.raid = { by: right[0], from: null };
     o.judging = false;
     o.revealed = true;
     if (right.length) sfx.correct();
@@ -571,7 +776,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     state.log.push({
       key: 'FINAL',
       team: i,
-      result: isRight ? 'Final Jeopardy right' : 'Final Jeopardy wrong',
+      result: isRight ? 'Last Voyage right' : 'Last Voyage wrong',
       points: pts,
       at: new Date().toISOString(),
     });
@@ -603,12 +808,12 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           t.score,
           mine.filter((e) => /right/i.test(e.result)).length,
           mine.filter((e) => e.result === 'Steal wrong').length,
-          mine.filter((e) => e.result.startsWith('Daily Double')).length,
+          mine.filter((e) => /^(Gamble|Daily Double)/.test(e.result)).length,
         ];
       })
       .sort((a, b) => b[3] - a[3]);
 
-    const summary = toCsv(['Name', 'Mode', 'Date', 'Score', 'Right', 'Wrong Steals', 'Daily Doubles'], standings);
+    const summary = toCsv(['Name', 'Mode', 'Date', 'Score', 'Right', 'Wrong Steals', "Sailor's Gambles"], standings);
     const rows = state.log.map((e) => {
       const tName = e.team == null ? '' : state.teams[e.team].name;
       if (!e.key) return ['', '', '', '', tName, e.result, e.points];
@@ -617,7 +822,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       return [cat.name, value, clue.clue, clue.answer, tName, e.result, e.points];
     });
     const log = toCsv(['Category', 'Value', 'Clue', 'Answer', 'Name', 'Result', 'Points'], rows);
-    downloadCsv(`ss8-jeopardy-${state.mode}-${localDateStamp()}.csv`, summary + '\r\n\r\n' + log);
+    downloadCsv(`here-be-monsters-${state.mode}-${localDateStamp()}.csv`, summary + '\r\n\r\n' + log);
   }
 
   function toggleFullscreen() {
@@ -666,7 +871,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
     const brand = el('div', 'brand');
     brand.append(
-      el('span', 'brand-title', 'Jeopardy'),
+      el('span', 'brand-title', 'Here Be Monsters'),
       el('span', 'brand-mode', 'Grade 8 Social Studies')
     );
     topbar.append(brand);
@@ -714,7 +919,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         }));
       }
       pop.append(
-        btn('Final Jeopardy', '', startFinalJeopardy),
+        btn('The Last Voyage', '', startFinalJeopardy),
         btn('Save scores to a file', '', () => { menuOpen = false; exportCsv(); renderTopbar(); }),
         el('div', 'menu-sep'),
         btn('End game', '', () => {
@@ -745,8 +950,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
     const hero = el('header', 'hero');
     hero.append(
-      el('h1', 'hero-title', 'Jeopardy'),
-      el('p', 'hero-sub', 'Grade 8 Social Studies, the whole term')
+      el('h1', 'hero-title', 'Here Be Monsters'),
+      el('p', 'hero-sub', 'A Grade 8 Social Studies game for brave sailors')
     );
     panel.append(hero);
 
@@ -823,7 +1028,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     body.append(rHead);
 
     // Roster plaques
-    const rGrid = el('div', 'roster-grid' + (isDuel ? ' two' : ''));
+    const rGrid = el('div', 'roster-grid' + (!isDuel && setup.teamCount > 6 ? ' three' : ''));
     const count = isDuel ? 2 : setup.teamCount;
     for (let i = 0; i < count; i++) {
       const slot = el('div', 'roster-slot' + (isDuel ? (i === 0 ? ' p1' : ' p2') : ''));
@@ -868,7 +1073,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     rGroup.append(rSeg);
 
     const dGroup = el('div', 'opt-group');
-    dGroup.append(el('span', 'section-label', 'Daily Doubles'));
+    dGroup.append(el('span', 'section-label', "Sailor's Gambles"));
     const dSeg = el('div', 'seg');
     for (let n = 0; n <= BOARD_SIZE; n++) {
       const b = el('button', null, n ? String(n) : 'None');
@@ -879,7 +1084,20 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     }
     dGroup.append(dSeg);
 
-    opts.append(tGroup, dGroup, rGroup);
+    const wGroup = el('div', 'opt-group');
+    wGroup.append(el('span', 'section-label', 'Weather'));
+    const wSeg = el('div', 'seg');
+    for (const w of WEATHER) {
+      const b = el('button', null, w.name);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(setup.weather === w.id));
+      b.onclick = () => { setup.weather = w.id; render(); };
+      wSeg.append(b);
+    }
+    wGroup.append(wSeg);
+
+    if (!isDuel) opts.append(wGroup);
+    opts.append(dGroup, tGroup, rGroup);
     body.append(opts);
     cols.append(body, buildCategoryPicker());
     panel.append(cols);
@@ -902,10 +1120,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         el('span', 'key-cap', '4')
       );
     } else {
-      hint.append('To steal, every other team writes an answer. The teams that are right share the points.');
+      const count = WEATHER.find((w) => w.id === setup.weather).surprises.length;
+      hint.append(
+        count ? `${count} surprises are hiding on the board.` : 'No surprises. Just questions.',
+        ' To steal, every other team writes an answer.'
+      );
     }
 
-    const startBtn = btn('Start', 'gold lg', () => {
+    const startBtn = btn('Set sail', 'seal-btn', () => {
       captureTypedNames();
       const names = Array.from({ length: count }, (_, i) =>
         (setup.names[i] || '').trim() || (isDuel ? `Player ${i + 1}` : `Team ${i + 1}`)
@@ -917,14 +1139,17 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         stealRule: setup.stealRule,
         ddCount: setup.ddCount,
         cats: setup.cats,
+        weather: isDuel ? 'calm' : setup.weather,
       });
     });
     startBtn.disabled = missing > 0;
 
-    foot.append(hint, startBtn);
+    foot.append(hint);
     panel.append(foot);
 
-    wrap.append(sheet, el('p', 'plate-credit', 'St. Croix Island, drawn by Samuel de Champlain, printed 1613'));
+    const holder = el('div', 'setup-wrap');
+    holder.append(sheet, startBtn);
+    wrap.append(holder, el('p', 'plate-credit', 'St. Croix Island, drawn by Samuel de Champlain, printed 1613'));
     stage.append(wrap);
   }
 
@@ -984,15 +1209,20 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       cats.forEach((cat, c) => {
         const key = keyOf(c, r);
         const used = state.used[key];
-        const tile = el('button', 'board-tile', used ? '' : String(val));
+        const held = !used && state.kraken?.key === key;
+        const haunted = !used && state.values[key] != null;
+        const now = worth(key);
+        const tile = el('button', 'board-tile' + (held ? ' held' : '') + (haunted ? ' haunted' : ''), used ? '' : String(now));
         tile.type = 'button';
         tile.disabled = !!used;
-        tile.setAttribute('aria-label', used ? `${cat.name} ${val} played` : `${cat.name} for ${val}`);
+        tile.setAttribute('aria-label', used ? `${cat.name} ${val} played` : `${cat.name} for ${now}${held ? ', held by the Kraken' : ''}`);
         if (used) {
           if (used.by != null) tile.append(el('span', 'tile-winner', state.teams[used.by].name));
           else if (used.shared?.length === 2) tile.append(el('span', 'tile-winner', used.shared.map((i) => state.teams[i].name).join(' + ')));
           else if (used.shared?.length) tile.append(el('span', 'tile-winner', `${used.shared.length} teams`));
         } else {
+          if (held) tile.append(vignette('tentacle'));
+          if (haunted && !held) tile.append(vignette('ship'));
           tile.onclick = () => openClue(key);
         }
         grid.append(tile);
@@ -1001,9 +1231,154 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     stage.append(frame);
   }
 
+  // The picture for a surprise. The first time it shows, a wax seal cracks open over it.
+  function entrance(name) {
+    const box = el('div', 'entrance');
+    box.append(vignette(name));
+    if (playEntrance) {
+      for (const half of ['left', 'right']) {
+        const img = vignette('seal');
+        img.className = `seal-half ${half}`;
+        box.append(img);
+      }
+      playEntrance = false;
+    }
+    return box;
+  }
+
+  function teamRow(teams, label, onPick) {
+    const row = el('div', 'steal-row');
+    row.style.setProperty('--across', Math.min(5, teams.length));
+    for (const i of teams) {
+      const b = el('button', 'steal-team', label(i));
+      b.type = 'button';
+      b.onclick = () => onPick(i);
+      row.append(b);
+    }
+    return row;
+  }
+
+  function buildTimerRow(seconds, canAdd) {
+    const tRow = el('div', 'timer-row');
+    const track = el('div', 'timer-track');
+    track.append(el('div', 'timer-fill'));
+    const pauseBtn = btn(timer?.paused ? 'Resume' : 'Pause', 'quiet', togglePauseTimer);
+    pauseBtn.setAttribute('data-pause-btn', '1');
+    tRow.append(track, el('span', 'timer-readout', String(seconds)), pauseBtn);
+    if (canAdd) tRow.append(btn('10 more seconds', 'quiet', () => addTime(10)));
+    requestAnimationFrame(updateTimerDom);
+    return tRow;
+  }
+
+  // The Kraken and the pirates say hello, then the question follows. The dare and the bottle take its place.
+  function renderSurprise() {
+    const o = state.open;
+    const { cat } = clueAt(o.key);
+    const me = state.teams[state.control].name;
+    const everyone = state.teams.map((_, i) => i);
+    const { sheet, inner: card } = makeSheet('clue-card surprise' + (o.intro ? '' : ' opened') + (state.teams.length > 5 ? ' many' : ''));
+    const head = el('header', 'clue-head');
+    head.append(el('span', 'clue-cat', cat.name), el('span', 'clue-val', fmtPts(o.worth)));
+    const body = el('div', 'clue-body');
+    const foot = el('footer', 'clue-foot');
+    const status = el('div', 'clue-status');
+    const actions = el('div', 'clue-actions');
+    let row = null;
+    body.append(entrance(o.event), el('p', 'dd-banner', SURPRISES[o.event].name));
+    const say = (text) => body.append(el('p', 'dd-note', text));
+
+    if (o.event === 'kraken') {
+      const { times } = state.kraken;
+      say(`It has hold of this square, so it is worth ${times === 2 ? 'double' : `${times} times as much`}: ${fmtPts(o.worth)}.`);
+      say('Every team writes an answer. If nobody is right, it grabs another square, and the prize grows.');
+      actions.append(btn('Fight the Kraken', 'gold lg', leaveIntro));
+    } else if (o.event === 'pirates') {
+      say(`${me}, get this one right and you can raid any team for ${fmtPts(PLUNDER)} points.`);
+      actions.append(btn('Show the question', 'gold lg', leaveIntro));
+    } else if (o.event === 'dare' && o.intro) {
+      say(`${me}, send up one brave sailor. Do the dare and win ${fmtPts(o.worth)}. Miss it and lose nothing.`);
+      actions.append(btn('We take the dare', 'gold lg', takeDare), btn('No thanks, ask us a question', 'quiet', refuseDare));
+    } else if (o.event === 'dare') {
+      const dare = DARES[o.dare];
+      body.append(el('p', 'clue-text', dare.text));
+      if (o.revealed) {
+        body.append(el('p', 'result-note ' + (o.last.right ? 'win' : 'miss'), o.lines[0]));
+      } else {
+        status.append(el('b', null, me), ` has ${dare.secs} seconds`);
+        if (timer) row = buildTimerRow(dare.secs, false);
+        else actions.append(btn('Start the clock', 'gold lg', () => { startTimer(dare.secs); render(); }));
+        actions.append(
+          btn(`✓ Did it, +${fmtPts(o.worth)}`, 'good lg', () => finishDare(true)),
+          btn('✗ Missed it', 'bad lg', () => finishDare(false))
+        );
+        if (!timer) actions.append(btn('Different dare', 'quiet', () => { pushUndo(); dealDare(); saveState(); render(); }));
+      }
+    } else if (o.intro) {
+      say(`${me}, this bottle has washed up beside your ship. The message could be wonderful. It could be terrible.`);
+      say('Keep it, or throw it to another team? Choose before you open it.');
+      row = teamRow(everyone.filter((i) => i !== state.control), (i) => (state.teams.length > 5 ? '' : 'Throw it to ') + state.teams[i].name, openBottle);
+      actions.append(btn('Keep it', 'gold lg', () => openBottle(state.control)));
+    } else {
+      const { holder, message } = o.bottle;
+      body.append(el('p', 'dd-note', `${state.teams[holder].name} opens the bottle.`), el('p', 'clue-text letter', BOTTLES[message].text));
+      if (o.revealed) {
+        for (const line of o.lines) body.append(el('p', 'result-note ' + (o.good ? 'win' : 'loss'), line));
+      } else {
+        status.append(el('b', null, state.teams[holder].name), ', who do you trade with?');
+        row = teamRow(everyone.filter((i) => i !== holder), (i) => `${state.teams[i].name}: ${fmtPts(state.teams[i].score)}`, swapScores);
+      }
+    }
+
+    if (o.revealed) {
+      const back = btn(allUsed() ? 'See final scores' : 'Back to the board', 'gold lg', returnToBoard);
+      actions.append(back);
+      setTimeout(() => back.focus(), 0);
+    }
+    card.append(head, body);
+    if (row) card.append(row);
+    foot.append(status, actions);
+    card.append(foot);
+    stage.append(sheet);
+  }
+
+  // The Ghost Ship sails over the question: the words go wavy and one value turns into the other.
+  function playGhost(card, textEl, valEl, ghost) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'ghost-filter');
+    svg.innerHTML = '<filter id="ghost-waves" x="-20%" y="-40%" width="140%" height="180%"><feTurbulence type="turbulence" baseFrequency="0.006 0.022" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>';
+    const noise = svg.querySelector('feTurbulence');
+    const push = svg.querySelector('feDisplacementMap');
+    const ship = vignette('ship');
+    ship.className = 'ghost-ship';
+    card.append(svg, ship);
+    textEl.style.filter = valEl.style.filter = 'url(#ghost-waves)';
+    const start = performance.now();
+    const tick = (now) => {
+      if (!textEl.isConnected) return;
+      const t = Math.min(1, (now - start) / GHOST_MS);
+      push.setAttribute('scale', (Math.sin(t * Math.PI) * 90).toFixed(1));
+      noise.setAttribute('baseFrequency', `${(0.006 + 0.003 * Math.sin(t * 9)).toFixed(5)} ${(0.022 + 0.008 * Math.sin(t * 13)).toFixed(5)}`);
+      valEl.textContent = fmtPts(t < 0.5 ? ghost.from : ghost.to);
+      if (t < 1) requestAnimationFrame(tick);
+      else {
+        textEl.style.filter = valEl.style.filter = '';
+        svg.remove();
+        ship.remove();
+      }
+    };
+    valEl.textContent = fmtPts(ghost.from);
+    requestAnimationFrame(tick);
+  }
+
   function renderClue() {
     const o = state.open;
-    const { cat, clue, value } = clueAt(o.key);
+    if (o.intro || o.dare != null || o.bottle) {
+      renderSurprise();
+      return;
+    }
+    const { cat, clue } = clueAt(o.key);
+    const value = o.worth ?? clueAt(o.key).value;
     const isDuel = state.mode === 'duel';
     const stealing = isWrittenSteal();
     const answerShown = o.revealed || (stealing && o.judging);
@@ -1014,10 +1389,21 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const valText = !o.dd
       ? fmtPts(value)
       : o.dd.bet == null
-        ? 'Daily Double'
-        : `Daily Double for ${fmtPts(o.dd.bet)}`;
-    head.append(el('span', 'clue-val', valText));
+        ? "Sailor's Gamble"
+        : `Gamble: ${fmtPts(o.dd.bet)}`;
+    const valEl = el('span', 'clue-val', valText);
+    head.append(valEl);
     card.append(head);
+    if (o.ghost) {
+      const { to, from, other } = o.ghost;
+      const there = clueAt(other).cat.name;
+      const where = there === cat.name ? 'in this category' : `in ${there}`;
+      card.append(el('p', 'event-note' + (playEntrance ? ' late' : ''), `The Ghost Ship! This question is only worth ${fmtPts(to)}. The ${fmtPts(to)} ${where} is now worth ${fmtPts(from)}.`));
+    } else if (o.event === 'kraken' && !o.revealed) {
+      card.append(el('p', 'event-note', 'The Kraken: every team, write down your answer.'));
+    } else if (o.event === 'pirates' && !o.revealed) {
+      card.append(el('p', 'event-note', `Pirates! Get it right and raid another team for ${fmtPts(PLUNDER)}.`));
+    }
 
     // Daily Double Wager
     if (o.dd && o.dd.bet == null) {
@@ -1026,7 +1412,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       const maxBet = Math.max(team.score, 500);
 
       const body = el('div', 'clue-body');
-      body.append(vignette('whale'), el('p', 'dd-banner', 'Daily Double'));
+      body.append(entrance('dice'), el('p', 'dd-banner', "The Sailor's Gamble"));
 
       if (!isDuel) {
         const whoRow = el('div', 'dd-row');
@@ -1044,7 +1430,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       }
 
       const note = el('p', 'dd-note');
-      note.append(el('b', null, team.name), ` can bet up to ${fmtPts(maxBet)}. Right wins double the bet. Wrong loses it.`);
+      note.append(el('b', null, team.name), ` can gamble up to ${fmtPts(maxBet)}. Right wins double the bet. Wrong loses it.`);
       body.append(note);
 
       const betRow = el('div', 'dd-row');
@@ -1095,7 +1481,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       body = el('div', 'clue-main');
       bodyWrap.append(fig, body);
     }
-    body.append(el('p', 'clue-text', clue.clue));
+    const textEl = el('p', 'clue-text', clue.clue);
+    body.append(textEl);
+    if (o.ghost && playEntrance && !o.revealed && !matchMedia('(prefers-reduced-motion: reduce)').matches) playGhost(card, textEl, valEl, o.ghost);
+    playEntrance = false;
 
     if (isDuel && !o.revealed) {
       if (o.buzzed == null && !o.dd) {
@@ -1125,11 +1514,15 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       if (o.revealed && o.last?.shared) {
         const names = o.last.shared.map((i) => state.teams[i].name);
         const msg = names.length === 0
-          ? 'Nobody stole it'
+          ? (o.everyone ? 'Nobody beat the Kraken' : 'Nobody stole it')
           : names.length === 1
-            ? `${names[0]} steals ${fmtPts(o.last.points)}`
+            ? `${names[0]} ${o.everyone ? 'beats the Kraken and wins' : 'steals'} ${fmtPts(o.last.points)}`
             : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} get ${fmtPts(o.last.points)} each`;
         body.append(el('p', 'result-note ' + (names.length ? 'win' : 'miss'), msg));
+        if (o.everyone && !names.length && state.kraken) {
+          const next = clueAt(state.kraken.key);
+          body.append(el('p', 'result-note loss', `It grabs a square in ${next.cat.name}. That one is now worth ${fmtPts(next.value)}!`));
+        }
         body.append(el('p', 'next-pick', `${state.teams[state.control].name} picks next`));
       } else if (o.revealed && o.last) {
         const tName = state.teams[o.last.team].name;
@@ -1139,6 +1532,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
             ? `${tName} loses ${fmtPts(Math.abs(o.last.points))}`
             : `${tName} loses nothing`;
         body.append(el('p', 'result-note ' + (o.last.right ? 'win' : 'miss'), msg));
+      }
+      if (o.raid?.from != null) {
+        body.append(el('p', 'result-note loss', `${state.teams[o.raid.by].name} raids ${state.teams[o.raid.from].name} and takes ${fmtPts(PLUNDER)}!`));
       }
     }
 
@@ -1163,23 +1559,23 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     // Timer (the map's scale bar)
     const showTimer = state.seconds && !answerShown && (!isDuel || o.buzzed != null || o.dd);
     if (showTimer) {
-      const tRow = el('div', 'timer-row');
-      const track = el('div', 'timer-track');
-      track.append(el('div', 'timer-fill'));
-      const readout = el('span', 'timer-readout', String(state.seconds));
-      const pauseBtn = btn(timer?.paused ? 'Resume' : 'Pause', 'quiet', togglePauseTimer);
-      pauseBtn.setAttribute('data-pause-btn', '1');
-      tRow.append(track, readout, pauseBtn);
-      if (!isDuel) tRow.append(btn('10 more seconds', 'quiet', () => addTime(10)));
-      card.append(tRow);
-      requestAnimationFrame(updateTimerDom);
+      card.append(buildTimerRow(state.seconds, !isDuel));
+    }
+
+    const raiding = o.raid && o.raid.from == null;
+    if (raiding) {
+      card.append(teamRow(state.teams.map((_, i) => i).filter((i) => i !== o.raid.by), (i) => `${state.teams[i].name}: ${fmtPts(state.teams[i].score)}`, raid));
     }
 
     // Minimal clue footer
     const foot = el('footer', 'clue-foot');
     const actions = el('div', 'clue-actions');
 
-    if (o.revealed) {
+    if (raiding) {
+      const status = el('div', 'clue-status');
+      status.append(el('b', null, state.teams[o.raid.by].name), `, who do you raid for ${fmtPts(PLUNDER)}?`);
+      foot.append(status);
+    } else if (o.revealed) {
       foot.append(el('div', 'clue-status', ''));
       const back = btn(allUsed() ? 'See final scores' : 'Back to the board', 'gold lg', returnToBoard);
       actions.append(back);
@@ -1205,7 +1601,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       actions.append(btn(n === 0 ? 'Nobody got it' : n === 1 ? `Give them ${each}` : `Give them ${each} each`, n ? 'good lg' : 'gold lg', awardSteal));
     } else if (stealing) {
       const status = el('div', 'clue-status');
-      status.append(el('b', null, 'Steal!'), ' Every other team, write down your answer.');
+      if (o.everyone) status.append(el('b', null, 'Everyone!'), ' Write down your answer.');
+      else status.append(el('b', null, 'Steal!'), ' Every other team, write down your answer.');
       foot.append(status);
       actions.append(
         btn('Show the answer', 'gold lg', showStealAnswer),
@@ -1234,7 +1631,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           btn(o.hintsShown ? 'Hide choices' : 'Show choices', 'quiet', () => { o.hintsShown = !o.hintsShown; render(); }),
           btn('Show answer', 'quiet', revealAnswer)
         );
-        actions.append(btn('Put it back', 'quiet', cancelClue));
+        if (!o.event) actions.append(btn('Put it back', 'quiet', cancelClue));
       }
     }
 
@@ -1275,7 +1672,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const { sheet, inner: card } = makeSheet('clue-card final' + (state.teams.length > 4 ? ' many' : ''));
     const head = el('header', 'clue-head');
     head.append(
-      el('span', 'clue-cat', 'Final Jeopardy'),
+      el('span', 'clue-cat', 'The Last Voyage'),
       el('span', 'clue-val', fj.phase === 'wager' ? 'Place your bets' : finalQuestion().category)
     );
     card.append(head);
@@ -1357,16 +1754,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       );
     } else if (fj.phase === 'clue') {
       if (state.seconds) {
-        const tRow = el('div', 'timer-row');
+        const tRow = buildTimerRow(Math.max(state.seconds, 45), false);
         tRow.style.flex = '1';
-        const track = el('div', 'timer-track');
-        track.append(el('div', 'timer-fill'));
-        const readout = el('span', 'timer-readout', String(Math.max(state.seconds, 45)));
-        const pauseBtn = btn(timer?.paused ? 'Resume' : 'Pause', 'quiet', togglePauseTimer);
-        pauseBtn.setAttribute('data-pause-btn', '1');
-        tRow.append(track, readout, pauseBtn);
         foot.append(tRow);
-        requestAnimationFrame(updateTimerDom);
       } else {
         foot.append(el('div', 'clue-status', ''));
       }
@@ -1415,6 +1805,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
             stealRule: state.stealRule,
             ddCount: state.dd.length,
             cats: state.board.map((b) => b.id),
+            weather: 'calm',
           });
         })
       );
@@ -1447,7 +1838,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     scorebar.classList.toggle('many', state.teams.length > 5);
 
     const onBoard = state.screen === 'board';
-    const onClue = state.screen === 'clue' && state.open && !state.open.revealed && !(state.open.dd && state.open.dd.bet == null);
+    const onClue = state.screen === 'clue' && state.open && !state.open.revealed && !state.open.intro && !state.open.bottle && !(state.open.dd && state.open.dd.bet == null);
     const isDuel = state.mode === 'duel';
     const isDD = state.open?.dd != null;
     const stealing = isWrittenSteal();
@@ -1473,7 +1864,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       main.type = 'button';
 
       const canPickOnBoard = onBoard && !editingScores && !isDuel;
-      const canSelectOnClue = onClue && !isDuel && !isDD && !tried && !stealing;
+      const canSelectOnClue = onClue && !isDuel && !isDD && !tried && !stealing && state.open.dare == null;
 
       if (canPickOnBoard) {
         main.onclick = () => { pushUndo(); state.control = i; saveState(); render(); };

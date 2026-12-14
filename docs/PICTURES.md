@@ -13,3 +13,4 @@ project; `REPOS/acadie/docs/SOURCES.md` has the full notes.
 | `hiawatha-belt.svg` | A drawing of the Hiawatha Belt | Drawn for this game |
 | `aboiteau.svg` | An aboiteau at low tide, flap open. The box is square and runs downhill to the sea. | Drawn for this game |
 | `globe-latitude.svg`, `globe-longitude.svg` | A globe with one set of lines in red | Drawn for this game by `scripts/draw-globes.mjs` |
+| `kraken`, `tentacle`, `jolly-roger`, `bottle`, `plank`, `dice`, `seal`, `seal-blank` (`.svg`) | The surprises and the wax seal | Drawn for this game by `scripts/draw-monsters.mjs`. The Ghost Ship is Champlain's own ship. |

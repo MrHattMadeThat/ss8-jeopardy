@@ -1,4 +1,6 @@
-# Grade 8 Social Studies · Term Review Jeopardy
+# Here Be Monsters
+
+Grade 8 Social Studies. Was "Term Review Jeopardy"; the repository and web address still say `ss8-jeopardy`.
 
 A classroom and lab review game. A board is any six categories, picked on the title page from three groups:
 
@@ -8,10 +10,10 @@ A classroom and lab review game. A board is any six categories, picked on the ti
   World, All About Canada
 - **Culture and fun**: Culture, Money and Trade, Close to Home, Invented by Canadians, What's for Supper?
 
-Clues are 160 characters or fewer and ask one thing. `note` is the teacher's line under the answer (what else to
+Clues ask one thing: 90 characters or fewer for this term, 160 for the rest. `note` is the teacher's line under the answer (what else to
 accept). `image` shows a picture with the clue.
 
-- `src/content.js`: the term clues, one for each square, reworded from the unit tests rather than copied.
+- `src/term.js`: this term's clues, two for each square. Quick ones, because the class has been tested on them already.
 - `src/geography.js` and `src/culture.js`: at least four clues for each square. The game picks one that computer has
   not used lately, so about four games go by before a clue comes back. To add one, add a line.
 
@@ -23,16 +25,29 @@ pictures come from is in `docs/PICTURES.md`.
 - **SMART Board (Whole Class):** 2–10 named groups and open clues (with optional **Show choices**). If the first team
   misses, every other team **writes down** an answer. The teacher shows the answer and taps each team that was right, and
   they split the points (rounded to the nearest 5). A wrong steal costs nothing. If several teams steal, the one with the
-  lowest score picks next. Also **Put it back**, **Fix scores**, **Undo**, 0–6 hidden **Daily Doubles** (right wins
-  double the bet), **Final Jeopardy** matched to the board, auto-save and **CSV export**.
-- **Lab 1v1 (Two Students):** Two players on one computer using keyboard buzzers (`A` vs `L`, or click/tap) and auto-graded multiple choice (`1`–`4` or click/tap), with steals, Daily Doubles, source citations, and instant rematch.
+  lowest score picks next. Also **Put it back**, **Fix scores**, **Undo**, 0–6 hidden **Sailor's Gambles** (bet
+  points; right wins double the bet), **The Last Voyage** (final question) matched to the board, auto-save and **CSV export**.
+- **Lab 1v1 (Two Students):** Two players on one computer using keyboard buzzers (`A` vs `L`, or click/tap) and auto-graded multiple choice (`1`–`4` or click/tap), with steals, Sailor's Gambles, source citations, and instant rematch.
+
+## Surprises (whole class only)
+
+**Weather** on the title page sets how many hide on the board: Calm 0, Choppy 5, Storm 9. Scores are meant to swing.
+The words, dares and bottle messages are in `src/surprises.js`; the rules are in `src/game.js`.
+
+- **The Ghost Ship**: a big square trades values with a small one. The team is stuck with the hard question for few
+  points, and an easy square on the board now pays a lot.
+- **The Kraken**: the square is worth double and every team writes an answer; right teams share it. If nobody is right,
+  it grabs another square in plain sight, worth 3 times as much, then 4.
+- **The Captain's Dare**: one student does a dare for the points, or the team takes the question instead.
+- **Pirates**: whoever gets it right takes 500 from any team.
+- **Message in a Bottle**: keep it or throw it to another team, *then* open it. It may be good or bad.
 
 ## Development & GitHub Pages
 
 ```bash
 npm install
 npm run dev      # local dev server on http://localhost:5660
-npm run check    # validates every category, clue, choice and Final Jeopardy
+npm run check    # validates every category, clue, choice and Last Voyage
 npm run build    # builds static site to dist/
 ```
 

@@ -12,6 +12,14 @@ import winslow from './img/winslow-journal.webp';
 import whale from './img/whale.webp';
 import ship from './img/ship.webp';
 
+import kraken from './img/kraken.svg';
+import tentacle from './img/tentacle.svg';
+import jollyRoger from './img/jolly-roger.svg';
+import bottle from './img/bottle.svg';
+import plank from './img/plank.svg';
+import dice from './img/dice.svg';
+import seal from './img/seal.svg';
+
 export const PLATES = {
   'hiawatha-belt': belt,
   aboiteau,
@@ -23,4 +31,4 @@ export const PLATES = {
   'louisbourg-1758': louisbourg,
   'winslow-journal': winslow,
 };
-export const VIGNETTES = { whale, ship };
+export const VIGNETTES = { whale, ship, kraken, tentacle, pirates: jollyRoger, bottle, dare: plank, dice, seal };
