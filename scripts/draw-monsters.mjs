@@ -1,6 +1,7 @@
 // Draws the surprise pictures in src/img: kraken, tentacle, jolly-roger, bottle, plank, dice, seal, seal-blank.
 // Ink lines with hatching and a flat wash, to sit beside the ship and whale from Champlain's 1613 map.
 // Every ink line is a thin filled shape, so it can swell and thin out like a cut in a copper plate.
+// The opening uses kraken-head and kraken-brow. Its moving arms are drawn live in src/opening.js.
 // Run: node scripts/draw-monsters.mjs
 import { writeFileSync } from 'node:fs';
 
@@ -272,8 +273,8 @@ function foam(x, y, half, drops = 0) {
 const up = -Math.PI / 2;
 
 // ---------------------------------------------------------------- the Kraken
-save('kraken', 900, 430, 11, () => {
-  const water = sea({ x0: 8, x1: 892, top: 384, bottom: 426, dip: 13, gap: 12 });
+// The head, in layers, so the opening can move its eyes and brow (src/opening.js).
+function krakenHead(id) {
   const head = smooth([
     [330, 440], [330, 372], [313, 326], [307, 284], [318, 246], [315, 200], [334, 146], [380, 101], [446, 82],
     [514, 97], [562, 142], [584, 198], [581, 246], [594, 284], [588, 326], [571, 372], [572, 440],
@@ -319,12 +320,16 @@ save('kraken', 900, 430, 11, () => {
       return flick([px + Math.cos(a) * 20, 297 + Math.sin(a) * 23], [px + Math.cos(a) * 11, 297 + Math.sin(a) * 14], 0, 1.8);
     }).join('');
     const bag = (i) => Math.sin((i / 6) * Math.PI);
-    return [
+    const eye = [
       `<ellipse cx="${ex}" cy="294" rx="44" ry="38" fill="${SEA_DEEP}"/>`,
       `<ellipse cx="${ex}" cy="294" rx="37" ry="31" fill="${PAPER}" stroke="${INK}" stroke-width="3.4"/>`,
+    ];
+    const pupil = [
       `<ellipse cx="${px}" cy="297" rx="20" ry="23" fill="${CORK}" stroke="${INK}" stroke-width="2"/>`,
       fill(iris),
       `<ellipse cx="${px}" cy="297" rx="6.5" ry="20" fill="${INK}"/><circle cx="${px - 7}" cy="291" r="4" fill="${PAPER}"/>`,
+    ];
+    const brow = [
       // bags under the eye
       fill(inkLine(at([[26, 318], [48, 333], [76, 334], [102, 318]]), 3, { from: 0, to: 0 }) + inkLine(at([[36, 336], [58, 345], [84, 342]]), 2.2, { from: 0, to: 0 })
         + range(7, (i) => flick([450 + s * (38 + i * 9), 330 + bag(i) * 3], [450 + s * (40 + i * 8.5), 338 + bag(i) * 4], 0, 1.4)).join('')),
@@ -334,11 +339,23 @@ save('kraken', 900, 430, 11, () => {
         + range(13, (i) => { const [x, y] = lid[Math.round(2 + (i * (lid.length - 4)) / 12)]; return flick([x, y - 1], [x - s * 3, y - between(9, 17)], s * 2, 2); }).join('')
         + inkLine(at([[98, 238], [72, 235], [46, 250]]), 2, { from: 0, to: 0 })),
     ];
+    return { eye, pupil, brow };
   });
   const frown = fill([
     [[[444, 300], [441, 272], [446, 246]], 3.6], [[[457, 300], [460, 270], [454, 250]], 3.6],
     [[[424, 232], [450, 240], [476, 231]], 2.4], [[[432, 218], [452, 225], [470, 217]], 1.8], [[[436, 322], [450, 329], [465, 322]], 2.2],
   ].map(([pts, w]) => inkLine(pts, w, { from: 0, to: 0 })).join(''));
+  const skin = () => [
+    shape(head, SEA),
+    group(`clip-path="url(#${id})"`, fill(blotches, SEA_DEEP, 0.55), shape(shadowSide, SEA_DEEP, 0.6), fill(hatch)),
+    fill(warts), fill(outline(head, 4.4)),
+  ];
+  return { clip: clip(id, path(head)), skin, face, frown };
+}
+
+save('kraken', 900, 430, 11, () => {
+  const water = sea({ x0: 8, x1: 892, top: 384, bottom: 426, dip: 13, gap: 12 });
+  const { clip: headClip, skin, face, frown } = krakenHead('kraken-head');
 
   // three arms on the left; the other three are the same ones in a mirror
   const base = { y: 434 };
@@ -349,15 +366,21 @@ save('kraken', 900, 430, 11, () => {
   const waterline = [[115, 36, 2], [785, 36, 2], [234, 40], [666, 40], [346, 34], [554, 34], [450, 56]];
 
   return [
-    clip('kraken-above', 'M0 0H900V404H0z') + clip('kraken-head', path(head)),
+    clip('kraken-above', 'M0 0H900V404H0z') + headClip,
     group('clip-path="url(#kraken-above)"', both('kraken-tall', tall),
-      shape(head, SEA),
-      group('clip-path="url(#kraken-head)"', fill(blotches, SEA_DEEP, 0.55), shape(shadowSide, SEA_DEEP, 0.6), fill(hatch)),
-      fill(warts), fill(outline(head, 4.4)), face, frown, both('kraken-outer', outer), both('kraken-front', front)),
+      skin(), face.map((f) => [f.eye, f.pupil, f.brow]), frown, both('kraken-outer', outer), both('kraken-front', front)),
     water.front,
     waterline.map(([x, half, drops]) => foam(x, water.y(x) + 2, half, drops)),
   ];
 }, 0.3);
+
+// For the opening: the head with empty eyes, and the brow that goes over them.
+const headPart = (pick) => () => {
+  const parts = krakenHead('kraken-part');
+  return [group('transform="translate(-290 -72)"', pick(parts))];
+};
+save('kraken-head', 320, 368, 11, headPart(({ clip: c, skin, face, frown }) => [c, skin(), face.map((f) => f.eye), frown]), 0.3);
+save('kraken-brow', 320, 368, 11, headPart(({ face }) => face.map((f) => f.brow)), 0.3);
 
 // One arm, for the square it is sitting on. Shown very small, so it is bolder and plainer.
 save('tentacle', 200, 200, 5, () => [

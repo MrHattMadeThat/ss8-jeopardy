@@ -34,7 +34,42 @@ function play(notes) {
   }
 }
 
+// Water: noise through a filter that slides from one pitch to another.
+// Each part is [when, first pitch, last pitch, how long, how loud].
+function rush(parts) {
+  if (muted) return;
+  try {
+    ctx ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    const now = ctx.currentTime;
+    for (const [offset, first, last, dur, vol] of parts) {
+      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * dur), ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(first, now + offset);
+      filter.frequency.exponentialRampToValueAtTime(last, now + offset + dur);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.exponentialRampToValueAtTime(vol, now + offset + dur * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + dur);
+      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.start(now + offset);
+    }
+  } catch {
+    // AudioContext blocked or unavailable
+  }
+}
+
 export const sfx = {
+  dread: () => play([0, 0.42, 0.84].flatMap((t, i) => [[t, 73.42, 0.3, 'triangle', 0.22], [t + 0.2, 77.78, 0.24, 'triangle', 0.16 + i * 0.03]])),
+  grab: () => { rush([[0, 900, 120, 0.35, 0.3]]); play([[0, 98, 0.3, 'sawtooth', 0.16], [0.08, 233, 0.07, 'square', 0.05], [0.2, 196, 0.09, 'square', 0.05], [0.36, 174, 0.12, 'square', 0.05]]); },
+  splash: () => { rush([[0, 3200, 180, 1.1, 0.34], [0.12, 1400, 120, 1.5, 0.2]]); play([[0, 58, 0.5, 'sine', 0.3]]); },
+  wave: () => rush([[0, 500, 1500, 0.5, 0.1], [0.4, 1500, 250, 0.7, 0.1]]),
+  fanfare: () => play([[0, 293.66, 0.16], [0.15, 349.23, 0.16], [0.3, 440, 0.16], [0.45, 587.33, 0.6], [0.45, 440, 0.6, 'triangle', 0.1], [0.45, 293.66, 0.6, 'triangle', 0.1]]),
   select: () => play([[0, 440, 0.08], [0.06, 554.37, 0.11]]),
   buzz: () => play([[0, 587.33, 0.09, 'sine', 0.2], [0.05, 880, 0.14, 'sine', 0.18]]),
   correct: () => play([[0, 523.25, 0.1], [0.08, 659.25, 0.1], [0.16, 783.99, 0.22]]),

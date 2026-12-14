@@ -14,3 +14,5 @@ project; `REPOS/acadie/docs/SOURCES.md` has the full notes.
 | `aboiteau.svg` | An aboiteau at low tide, flap open. The box is square and runs downhill to the sea. | Drawn for this game |
 | `globe-latitude.svg`, `globe-longitude.svg` | A globe with one set of lines in red | Drawn for this game by `scripts/draw-globes.mjs` |
 | `kraken`, `tentacle`, `jolly-roger`, `bottle`, `plank`, `dice`, `seal`, `seal-blank` (`.svg`) | The surprises and the wax seal | Drawn for this game by `scripts/draw-monsters.mjs`. The Ghost Ship is Champlain's own ship. |
+| `cut-ship`, `cut-boat`, `cut-serpent`, `cut-whale` (`.webp`) | Paper cut-outs for the title screen | Champlain's 1613 map, cut out and tinted by `scripts/cut-ships.py`. The ship's hull below the water is drawn. |
+| `kraken-head`, `kraken-brow` (`.svg`) | The Kraken on the title screen | `scripts/draw-monsters.mjs` |

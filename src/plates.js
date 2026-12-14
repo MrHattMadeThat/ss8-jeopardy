@@ -12,6 +12,10 @@ import winslow from './img/winslow-journal.webp';
 import whale from './img/whale.webp';
 import ship from './img/ship.webp';
 
+import cutShip from './img/cut-ship.webp';
+import cutBoat from './img/cut-boat.webp';
+import cutSerpent from './img/cut-serpent.webp';
+
 import kraken from './img/kraken.svg';
 import tentacle from './img/tentacle.svg';
 import jollyRoger from './img/jolly-roger.svg';
@@ -32,3 +36,5 @@ export const PLATES = {
   'winslow-journal': winslow,
 };
 export const VIGNETTES = { whale, ship, kraken, tentacle, pirates: jollyRoger, bottle, dare: plank, dice, seal };
+// Hand-tinted paper cut-outs from the same map, for the title screen.
+export const CUTOUTS = { ship: cutShip, boat: cutBoat, serpent: cutSerpent };

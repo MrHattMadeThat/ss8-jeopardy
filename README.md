@@ -29,9 +29,19 @@ pictures come from is in `docs/PICTURES.md`.
   points; right wins double the bet), **The Last Voyage** (final question) matched to the board, auto-save and **CSV export**.
 - **Lab 1v1 (Two Students):** Two players on one computer using keyboard buzzers (`A` vs `L`, or click/tap) and auto-graded multiple choice (`1`–`4` or click/tap), with steals, Sailor's Gambles, source citations, and instant rematch.
 
+## The opening and setting up
+
+The title screen is a paper toy theatre on one canvas (`src/opening.js`). The ship sails about until somebody clicks,
+the Kraken takes it, and the arms come back up with the title on the ship's sail. A second click skips ahead. It plays
+once each time the page loads; "Title page" goes straight to the title. Timings are in `CUES` at the top of the file.
+With "reduce motion" turned on, the computer shows a still title. A slow computer gets a softer picture, not a jerky one.
+
+Setting up is three short pages: teams, categories, weather (players, categories, rules for a Duel). Settings are
+remembered, so a repeat game is Next, Next, Set sail. **Solo** is on the title screen but not built yet.
+
 ## Surprises (whole class only)
 
-**Weather** on the title page sets how many hide on the board: Calm 0, Choppy 5, Storm 9. Scores are meant to swing.
+**Weather**, the last setup page, sets how many hide on the board: Calm 0, Choppy 5, Storm 9. Scores are meant to swing.
 The words, dares and bottle messages are in `src/surprises.js`; the rules are in `src/game.js`.
 
 - **The Ghost Ship**: a big square trades values with a small one. The team is stuck with the hard question for few

@@ -1,6 +1,7 @@
 import { VALUES, CATEGORIES, GROUPS, FINALS, BOARD_SIZE, cluesFor } from './content.js';
 import { WEATHER, SURPRISES, PLUNDER, DARES, BOTTLES } from './surprises.js';
-import { PLATES, VIGNETTES } from './plates.js';
+import { PLATES, VIGNETTES, CUTOUTS } from './plates.js';
+import { createOpening } from './opening.js';
 import { sfx, isMuted, setMuted } from './audio.js';
 import { toCsv, downloadCsv, localDateStamp } from './scores.js';
 
@@ -30,6 +31,7 @@ const btn = (text, cls, onClick) => {
 
 const withSign = (n) => (n > 0 ? '+' : '') + fmtPts(n);
 const fmtPts = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-CA');
+const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const GHOST_MS = 3800;
 const keyOf = (c, r) => `${c}-${r}`;
 
@@ -84,13 +86,15 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     names: [],
   };
 
-  let state = { screen: 'setup' };
+  let state = { screen: 'title' };
   let undoStack = [];
   let editingScores = false;
   let menuOpen = false;
   let timer = null;
   let ddDraft = null;
   let selectedTeam = null;
+  let opening = null; // the title screen's moving picture, while it is up
+  let titleSeen = false; // the Kraken only takes the ship once a visit
   let playEntrance = false; // a surprise's animation runs once, not every time the page redraws
 
   // ------------------------------------------------------------------ storage
@@ -145,7 +149,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   syncSetupFromSave('class');
 
   function saveState() {
-    if (state && state.screen !== 'setup' && state.mode) {
+    if (state && state.mode) {
       try {
         localStorage.setItem(saveKeyFor(state.mode), JSON.stringify(state));
       } catch {
@@ -838,7 +842,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   function render() {
     renderTopbar();
     stage.replaceChildren();
-    if (state.screen === 'setup') renderSetup();
+    opening?.stop();
+    opening = null;
+    if (state.screen === 'title') renderTitle();
+    else if (state.screen === 'setup') renderSetup();
     else if (state.screen === 'board') renderBoard();
     else if (state.screen === 'clue') renderClue();
     else if (state.screen === 'final') renderFinalJeopardy();
@@ -863,7 +870,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   function renderTopbar() {
     topbar.replaceChildren();
-    if (state.screen === 'setup') {
+    if (!state.mode) {
       topbar.hidden = true;
       return;
     }
@@ -927,13 +934,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           if (confirm('End the game and show final standings?')) finishGame();
           else renderTopbar();
         }),
-        btn('Title page', '', () => {
-          stopTimer();
-          menuOpen = false;
-          syncSetupFromSave(state.mode || 'class');
-          state = { screen: 'setup' };
-          render();
-        })
+        btn('Title page', '', goToTitle)
       );
 
       wrap.append(mBtn, pop);
@@ -943,240 +944,379 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     topbar.append(tools);
   }
 
+  // ------------------------------------------------------------------ title screen
+
+  // A sheet of sea rolls up over the window, and the next screen is there when it has passed.
+  function wipeTo(next) {
+    if (calmMotion()) { next(); return; }
+    if (document.querySelector('.wave-wipe')) return;
+    const wave = el('div', 'wave-wipe');
+    document.body.append(wave);
+    sfx.wave();
+    setTimeout(next, 520);
+    setTimeout(() => wave.remove(), 1150);
+  }
+
+  function goToTitle() {
+    stopTimer();
+    menuOpen = false;
+    undoStack = [];
+    state = { screen: 'title' };
+    render();
+  }
+
+  function soundButton() {
+    const b = btn(isMuted() ? 'Turn sound on' : 'Mute', 'quiet', () => {
+      setMuted(!isMuted());
+      b.textContent = isMuted() ? 'Turn sound on' : 'Mute';
+    });
+    return b;
+  }
+
+  function renderTitle() {
+    const wrap = el('div', 'title-screen');
+    const canvas = el('canvas', 'title-canvas');
+    canvas.setAttribute('aria-hidden', 'true');
+
+    const begin = btn('Click anywhere to begin', 'title-begin', () => {});
+
+    const modes = el('nav', 'title-modes');
+    modes.setAttribute('aria-label', 'Choose a game');
+    const card = (mode, name, sub, pictures) => {
+      const b = el('button', `title-card ${mode}`);
+      b.type = 'button';
+      const art = el('span', 'title-card-art');
+      for (const src of pictures) {
+        const img = el('img');
+        img.src = src;
+        img.alt = '';
+        art.append(img);
+      }
+      b.append(art, el('strong', null, name), el('span', 'title-card-sub', sub));
+      if (mode === 'solo') {
+        b.disabled = true;
+      } else {
+        const saved = loadSaved(mode);
+        if (saved && saved.screen !== 'end') b.append(el('span', 'title-card-tag', 'Game in progress'));
+        b.onclick = () => wipeTo(() => openSetup(mode));
+      }
+      return b;
+    };
+    modes.append(
+      card('class', 'Whole class', '2 to 10 teams', [CUTOUTS.ship]),
+      card('duel', 'Duel', 'Two players, one computer', [CUTOUTS.serpent, CUTOUTS.serpent]),
+      card('solo', 'Solo', 'Coming soon', [CUTOUTS.boat])
+    );
+
+    const tools = el('div', 'title-tools');
+    const full = btn('Full screen', 'quiet', toggleFullscreen);
+    tools.append(soundButton(), full);
+
+    const showModes = () => {
+      titleSeen = true;
+      wrap.classList.add('open');
+      begin.remove();
+      modes.inert = false;
+    };
+    modes.inert = true;
+    const seen = titleSeen || calmMotion();
+    const scene = createOpening(canvas, {
+      calm: calmMotion(),
+      startAtTitle: seen,
+      onCue: (cue) => {
+        if (cue === 'title') showModes();
+        sfx[{ begin: 'dread', arms: 'kraken', grab: 'grab', splash: 'splash', rise: 'splash', title: 'fanfare' }[cue]]?.();
+      },
+    });
+    opening = scene;
+    if (seen) showModes();
+
+    // One click wakes the Kraken. Another skips ahead, for a teacher in a hurry.
+    wrap.onclick = (e) => {
+      if (wrap.classList.contains('open') || e.target.closest('.title-tools')) return;
+      if (!scene.started) {
+        begin.textContent = 'Click to skip';
+        begin.classList.add('skip');
+        scene.begin();
+      } else {
+        scene.skip();
+      }
+    };
+
+    wrap.append(canvas, el('h1', 'sr-only', 'Here Be Monsters'), ...(seen ? [] : [begin]), modes, tools,
+      el('p', 'plate-credit', 'Cut from Samuel de Champlain’s map of St. Croix Island, 1613'));
+    stage.append(wrap);
+    if (!seen) begin.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------------ setting up a game
+  // One question on each page. Everything is remembered from last time, so a class in a hurry can press Next, Next, Set sail.
+
+  function openSetup(mode) {
+    syncSetupFromSave(mode);
+    const saved = loadSaved(mode);
+    setup.step = saved && saved.screen !== 'end' ? -1 : 0;
+    setup.lastStep = setup.step;
+    setup.showRules = false;
+    state = { screen: 'setup' };
+    render();
+  }
+
+  const setupSteps = () => (setup.mode === 'duel' ? ['Players', 'Categories', 'Rules'] : ['Teams', 'Categories', 'Weather']);
+
+  function goToStep(n) {
+    captureTypedNames();
+    setup.step = n;
+    setup.showRules = false;
+    render();
+  }
+
+  function setSail() {
+    captureTypedNames();
+    const isDuel = setup.mode === 'duel';
+    const names = Array.from({ length: isDuel ? 2 : setup.teamCount }, (_, i) =>
+      (setup.names[i] || '').trim() || (isDuel ? `Player ${i + 1}` : `Team ${i + 1}`)
+    );
+    wipeTo(() => startNewGame({
+      mode: setup.mode,
+      names,
+      seconds: setup.seconds,
+      stealRule: setup.stealRule,
+      ddCount: setup.ddCount,
+      cats: setup.cats,
+      weather: isDuel ? 'calm' : setup.weather,
+    }));
+  }
+
   function renderSetup() {
     const wrap = el('div', 'title-stage');
-
     const { sheet, inner: panel } = makeSheet('setup-panel');
+    const moved = setup.step !== setup.lastStep;
 
-    const hero = el('header', 'hero');
-    hero.append(
-      el('h1', 'hero-title', 'Here Be Monsters'),
-      el('p', 'hero-sub', 'A Grade 8 Social Studies game for brave sailors')
+    const head = el('header', 'setup-head');
+    head.append(
+      btn('Title page', 'quiet', () => { captureTypedNames(); wipeTo(goToTitle); }),
+      el('span', 'setup-brand', setup.mode === 'duel' ? 'Duel' : 'Whole class')
     );
-    panel.append(hero);
+    panel.append(head);
 
-    // Mode tabs
-    const modeBar = el('div', 'mode-bar');
-    modeBar.setAttribute('role', 'group');
-
-    const classOpt = el('button', 'mode-opt');
-    classOpt.type = 'button';
-    classOpt.setAttribute('aria-pressed', String(setup.mode === 'class'));
-    classOpt.append(el('strong', null, 'Whole class'), el('span', null, '2 to 10 teams, SMART Board'));
-    classOpt.onclick = () => { syncSetupFromSave('class'); render(); };
-
-    const duelOpt = el('button', 'mode-opt');
-    duelOpt.type = 'button';
-    duelOpt.setAttribute('aria-pressed', String(setup.mode === 'duel'));
-    duelOpt.append(el('strong', null, 'Two players'), el('span', null, 'One computer, buzz in'));
-    duelOpt.onclick = () => { syncSetupFromSave('duel'); render(); };
-
-    modeBar.append(classOpt, duelOpt);
-    panel.append(modeBar);
-
-    const cols = el('div', 'setup-cols');
-    const body = el('div', 'setup-col');
-    const isDuel = setup.mode === 'duel';
-
-    // Resume saved game if present
-    const saved = loadSaved(setup.mode);
-    if (saved && saved.screen !== 'end') {
-      const played = Object.keys(saved.used || {}).length;
-      const banner = el('div', 'resume-banner');
-      const p = el('p');
-      p.append(
-        `Game in progress: ${played} of ${totalSquares()} squares played`
-      );
-      banner.append(
-        p,
-        btn('Keep playing', 'gold', () => {
-          state = saved;
-          if (state.screen === 'setup') state.screen = 'board';
-          undoStack = [];
-          selectedTeam = defaultTeamForOpenClue();
-          render();
-        })
-      );
-      panel.append(banner);
-    }
-
-    // Roster header + team count stepper
-    const rHead = el('div', 'section-head');
-    rHead.append(el('span', 'section-label', isDuel ? 'Players' : 'Teams'));
-
-    if (!isDuel) {
-      const step = el('div', 'stepper');
-      const dec = el('button', null, '−');
-      dec.type = 'button';
-      dec.disabled = setup.teamCount <= 2;
-      dec.onclick = () => {
-        captureTypedNames();
-        setup.teamCount = Math.max(2, setup.teamCount - 1);
-        render();
-      };
-      const inc = el('button', null, '+');
-      inc.type = 'button';
-      inc.disabled = setup.teamCount >= MAX_TEAMS;
-      inc.onclick = () => {
-        captureTypedNames();
-        setup.teamCount = Math.min(MAX_TEAMS, setup.teamCount + 1);
-        render();
-      };
-      step.append(dec, el('span', null, `${setup.teamCount} teams`), inc);
-      rHead.append(step);
-    }
-    body.append(rHead);
-
-    // Roster plaques
-    const rGrid = el('div', 'roster-grid' + (!isDuel && setup.teamCount > 6 ? ' three' : ''));
-    const count = isDuel ? 2 : setup.teamCount;
-    for (let i = 0; i < count; i++) {
-      const slot = el('div', 'roster-slot' + (isDuel ? (i === 0 ? ' p1' : ' p2') : ''));
-      slot.append(el('span', 'roster-num', isDuel ? (i === 0 ? 'A' : 'L') : String(i + 1)));
-      const inp = el('input');
-      inp.type = 'text';
-      inp.maxLength = 18;
-      inp.placeholder = isDuel ? `Player ${i + 1}` : `Team ${i + 1}`;
-      inp.value = setup.names[i] || '';
-      inp.setAttribute('aria-label', isDuel ? `Player ${i + 1}` : `Team ${i + 1}`);
-      inp.oninput = () => { setup.names[i] = inp.value; };
-      slot.append(inp);
-      rGrid.append(slot);
-    }
-    body.append(rGrid);
-
-    // Segmented options row (no browser <select> dropdowns)
-    const opts = el('div', 'options-row');
-
-    const tGroup = el('div', 'opt-group');
-    tGroup.append(el('span', 'section-label', 'Seconds to answer'));
-    const tSeg = el('div', 'seg');
-    for (const s of TIMER_OPTIONS) {
-      const b = el('button', null, s ? String(s) : 'Off');
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(setup.seconds === s));
-      b.onclick = () => { setup.seconds = s; render(); };
-      tSeg.append(b);
-    }
-    tGroup.append(tSeg);
-
-    const rGroup = el('div', 'opt-group');
-    rGroup.append(el('span', 'section-label', 'First wrong answer'));
-    const rSeg = el('div', 'seg');
-    for (const [id, label] of [['classroom', 'Costs nothing'], ['classic', 'Loses points']]) {
-      const b = el('button', null, label);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(setup.stealRule === id));
-      b.onclick = () => { setup.stealRule = id; render(); };
-      rSeg.append(b);
-    }
-    rGroup.append(rSeg);
-
-    const dGroup = el('div', 'opt-group');
-    dGroup.append(el('span', 'section-label', "Sailor's Gambles"));
-    const dSeg = el('div', 'seg');
-    for (let n = 0; n <= BOARD_SIZE; n++) {
-      const b = el('button', null, n ? String(n) : 'None');
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(setup.ddCount === n));
-      b.onclick = () => { setup.ddCount = n; render(); };
-      dSeg.append(b);
-    }
-    dGroup.append(dSeg);
-
-    const wGroup = el('div', 'opt-group');
-    wGroup.append(el('span', 'section-label', 'Weather'));
-    const wSeg = el('div', 'seg');
-    for (const w of WEATHER) {
-      const b = el('button', null, w.name);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(setup.weather === w.id));
-      b.onclick = () => { setup.weather = w.id; render(); };
-      wSeg.append(b);
-    }
-    wGroup.append(wSeg);
-
-    if (!isDuel) opts.append(wGroup);
-    opts.append(dGroup, tGroup, rGroup);
-    body.append(opts);
-    cols.append(body, buildCategoryPicker());
-    panel.append(cols);
-
-    // Footer: compact key hint + Start button
+    const body = el('div', 'setup-body' + (moved ? (setup.step > setup.lastStep ? ' from-right' : ' from-left') : ''));
     const foot = el('div', 'setup-footer');
-    const hint = el('div', 'key-hint');
-    const missing = BOARD_SIZE - setup.cats.length;
-    if (missing) {
-      hint.append(`Pick ${missing} more ${missing === 1 ? 'category' : 'categories'} to start.`);
-    } else if (isDuel) {
-      hint.append(
-        'Buzz: ',
-        el('span', 'key-cap', 'A'),
-        ' or ',
-        el('span', 'key-cap', 'L'),
-        '  Answer: ',
-        el('span', 'key-cap', '1'),
-        ' to ',
-        el('span', 'key-cap', '4')
-      );
-    } else {
-      const count = WEATHER.find((w) => w.id === setup.weather).surprises.length;
-      hint.append(
-        count ? `${count} surprises are hiding on the board.` : 'No surprises. Just questions.',
-        ' To steal, every other team writes an answer.'
-      );
-    }
-
-    const startBtn = btn('Set sail', 'seal-btn', () => {
-      captureTypedNames();
-      const names = Array.from({ length: count }, (_, i) =>
-        (setup.names[i] || '').trim() || (isDuel ? `Player ${i + 1}` : `Team ${i + 1}`)
-      );
-      startNewGame({
-        mode: setup.mode,
-        names,
-        seconds: setup.seconds,
-        stealRule: setup.stealRule,
-        ddCount: setup.ddCount,
-        cats: setup.cats,
-        weather: isDuel ? 'calm' : setup.weather,
-      });
-    });
-    startBtn.disabled = missing > 0;
-
-    foot.append(hint);
-    panel.append(foot);
-
     const holder = el('div', 'setup-wrap');
-    holder.append(sheet, startBtn);
+    holder.append(sheet);
+
+    if (setup.step < 0) {
+      buildResume(body, foot);
+    } else {
+      head.append(buildRoute());
+      [setup.mode === 'duel' ? buildPlayers : buildTeams, buildCategoryPicker, setup.mode === 'duel' ? buildDuelRules : buildWeather][setup.step](body);
+
+      const missing = BOARD_SIZE - setup.cats.length;
+      const needMore = missing ? `Pick ${missing} more ${missing === 1 ? 'category' : 'categories'}` : '';
+      const backBtn = btn('Back', 'lg', () => goToStep(setup.step - 1));
+      if (setup.step === 0) backBtn.style.visibility = 'hidden';
+      foot.append(backBtn, el('span', 'setup-hint', setup.step ? needMore : ''));
+      if (setup.step < 2) {
+        const next = btn('Next', 'gold lg', () => goToStep(setup.step + 1));
+        next.disabled = setup.step === 1 && missing > 0;
+        foot.append(next);
+      } else {
+        const go = btn('Set sail', 'seal-btn', setSail);
+        go.disabled = missing > 0;
+        holder.append(go);
+      }
+    }
+    panel.append(body, foot);
+    setup.lastStep = setup.step;
+
     wrap.append(holder, el('p', 'plate-credit', 'St. Croix Island, drawn by Samuel de Champlain, printed 1613'));
     stage.append(wrap);
   }
 
-  function buildCategoryPicker() {
-    const col = el('div', 'setup-col');
+  // The three pages as a voyage: a dashed line with a little ship on it.
+  function buildRoute() {
+    const route = el('nav', 'route');
+    route.setAttribute('aria-label', 'Steps');
+    setupSteps().forEach((name, i) => {
+      const b = el('button', 'route-stop' + (i < setup.step ? ' done' : ''));
+      b.type = 'button';
+      if (i === setup.step) b.setAttribute('aria-current', 'step');
+      b.append(el('i', null, ''), name);
+      b.onclick = () => goToStep(i);
+      route.append(b);
+    });
+    const ship = el('img', 'route-ship');
+    ship.src = CUTOUTS.ship;
+    ship.alt = '';
+    const put = (step) => ship.style.setProperty('--at', Math.max(0, step) / 2);
+    put(setup.lastStep);
+    const to = setup.step;
+    requestAnimationFrame(() => requestAnimationFrame(() => put(to)));
+    route.append(ship);
+    return route;
+  }
+
+  function buildResume(body, foot) {
+    const saved = loadSaved(setup.mode);
+    const played = Object.keys(saved.used || {}).length;
+    body.classList.add('resume');
+    const list = el('ul', 'resume-scores');
+    for (const t of saved.teams) {
+      const li = el('li');
+      li.append(el('span', null, t.name), el('b', null, fmtPts(t.score)));
+      list.append(li);
+    }
+    body.append(
+      el('h2', 'setup-title', 'You have a game in progress'),
+      el('p', 'setup-sub', `${played} of ${totalSquares()} squares played`),
+      list
+    );
+    foot.append(
+      btn('Start a new game', 'lg', () => goToStep(0)),
+      btn('Keep playing', 'gold lg', () => wipeTo(() => {
+        state = saved;
+        undoStack = [];
+        selectedTeam = defaultTeamForOpenClue();
+        render();
+      }))
+    );
+  }
+
+  function nameSlot(i, number, placeholder) {
+    const slot = el('label', 'roster-slot');
+    const inp = el('input');
+    inp.type = 'text';
+    inp.maxLength = 18;
+    inp.placeholder = placeholder;
+    inp.value = setup.names[i] || '';
+    inp.setAttribute('aria-label', placeholder);
+    inp.oninput = () => { setup.names[i] = inp.value; };
+    inp.onkeydown = (e) => {
+      if (e.key !== 'Enter') return;
+      const all = [...stage.querySelectorAll('.roster-slot input')];
+      (all[all.indexOf(inp) + 1] || stage.querySelector('.setup-footer .gold'))?.focus();
+    };
+    if (number) slot.append(el('span', 'roster-num', number));
+    slot.append(inp);
+    return slot;
+  }
+
+  function buildTeams(body) {
+    body.append(el('h2', 'setup-title', 'How many teams?'));
+    const counts = Array.from({ length: MAX_TEAMS - 1 }, (_, i) => [i + 2, String(i + 2)]);
+    const pick = segment(counts, setup.teamCount, (n) => { captureTypedNames(); setup.teamCount = n; });
+    pick.classList.add('big');
+    const grid = el('div', 'roster-grid');
+    for (let i = 0; i < setup.teamCount; i++) grid.append(nameSlot(i, String(i + 1), `Team ${i + 1}`));
+    body.append(pick, el('p', 'setup-sub', 'Name your teams, or leave them as they are.'), grid);
+  }
+
+  function buildPlayers(body) {
+    body.append(el('h2', 'setup-title', 'Who is playing?'));
+    const pair = el('div', 'player-pair');
+    ['A', 'L'].forEach((key, i) => {
+      const box = el('div', 'player-box');
+      const line = el('p', null, 'Buzz with ');
+      line.append(el('span', 'key-cap', key));
+      box.append(nameSlot(i, '', `Player ${i + 1}`), line);
+      pair.append(box);
+    });
+    const how = el('p', 'setup-sub', 'Then answer with ');
+    how.append(el('span', 'key-cap', '1'), ' to ', el('span', 'key-cap', '4'));
+    body.append(pair, how);
+  }
+
+  // A row of buttons where one is chosen.
+  function segment(options, current, choose) {
+    const seg = el('div', 'seg');
+    for (const [id, label] of options) {
+      const b = el('button', null, label);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(current === id));
+      b.onclick = () => { choose(id); render(); };
+      seg.append(b);
+    }
+    return seg;
+  }
+
+  function buildRules() {
+    const opts = el('div', 'options-row');
+    const row = (name, note, seg) => {
+      const r = el('div', 'opt-group');
+      const label = el('div', 'opt-label');
+      label.append(el('span', 'section-label', name), el('span', 'opt-note', note));
+      r.append(label, seg);
+      opts.append(r);
+    };
+    row("Sailor's Gambles", 'Hidden squares where you bet your points', segment(
+      Array.from({ length: BOARD_SIZE + 1 }, (_, n) => [n, n ? String(n) : 'None']), setup.ddCount, (n) => { setup.ddCount = n; }));
+    row('Seconds to answer', 'You can pause the clock at any time', segment(
+      TIMER_OPTIONS.map((s) => [s, s ? String(s) : 'Off']), setup.seconds, (s) => { setup.seconds = s; }));
+    row('First wrong answer', setup.mode === 'duel' ? 'A wrong steal always loses points' : 'A wrong steal never loses points', segment(
+      [['classroom', 'Costs nothing'], ['classic', 'Loses points']], setup.stealRule, (id) => { setup.stealRule = id; }));
+    return opts;
+  }
+
+  function buildDuelRules(body) {
+    body.append(el('h2', 'setup-title', 'Choose your rules'), buildRules());
+  }
+
+  function buildWeather(body) {
+    if (setup.showRules) {
+      body.append(
+        el('h2', 'setup-title', 'Change the rules'),
+        buildRules(),
+        btn('Done', 'lg', () => { setup.showRules = false; render(); })
+      );
+      return;
+    }
+    body.append(el('h2', 'setup-title', 'How rough is the sea?'));
+    const cards = el('div', 'weather-cards');
+    const about = { calm: ['whale', 'Just questions'], choppy: ['ship', 'One of each surprise'], storm: ['kraken', 'Surprises everywhere'] };
+    for (const w of WEATHER) {
+      const [picture, line] = about[w.id];
+      const n = w.surprises.length;
+      const b = el('button', `weather-card ${w.id}`);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(setup.weather === w.id));
+      b.onclick = () => { setup.weather = w.id; render(); };
+      b.append(vignette(picture), el('strong', null, w.name), el('span', null, line), el('span', 'weather-count', n ? `${n} surprises` : 'No surprises'));
+      cards.append(b);
+    }
+    body.append(cards);
+
+    const gambles = setup.ddCount === 1 ? "1 Sailor's Gamble" : `${setup.ddCount || 'No'} Sailor's Gambles`;
+    const line = el('div', 'rules-line');
+    line.append(
+      el('span', null, `${gambles}. ${setup.seconds ? `${setup.seconds} seconds to answer` : 'No clock'}. A first wrong answer ${setup.stealRule === 'classic' ? 'loses points' : 'costs nothing'}.`),
+      btn('Change rules', 'quiet', () => { setup.showRules = true; render(); })
+    );
+    body.append(line);
+  }
+
+  function buildCategoryPicker(body) {
     const full = setup.cats.length >= BOARD_SIZE;
     const choose = (ids) => { setup.cats = ids; render(); };
 
-    const head = el('div', 'section-head');
+    const title = el('div', 'section-head');
     const quick = el('div', 'cat-quick');
     quick.append(
-      btn('This term', 'quiet', () => choose([...TERM_IDS])),
-      btn('Surprise me', 'quiet', () => choose(GROUPS.flatMap((g) => {
+      btn('This term', '', () => choose([...TERM_IDS])),
+      btn('Surprise me', '', () => choose(GROUPS.flatMap((g) => {
         const ids = CATEGORIES.filter((c) => c.group === g.id).map((c) => c.id);
         return shuffleIndices(ids.length).slice(0, BOARD_SIZE / GROUPS.length).map((i) => ids[i]);
       }))),
       btn('Clear', 'quiet', () => choose([]))
     );
-    head.append(el('span', 'section-label', `Categories (${setup.cats.length} of ${BOARD_SIZE})`), quick);
-    col.append(head);
+    title.append(el('h2', 'setup-title', 'Pick six categories'), quick);
+    body.append(title);
 
+    const cols = el('div', 'cat-cols');
     for (const group of GROUPS) {
       const box = el('div', 'cat-group');
       box.setAttribute('role', 'group');
       box.setAttribute('aria-label', group.name);
       box.append(el('span', 'cat-group-name', group.name));
-      const list = el('div', 'cat-list');
       for (const cat of CATEGORIES.filter((c) => c.group === group.id)) {
         const on = setup.cats.includes(cat.id);
         const b = el('button', 'cat-pick', cat.name);
@@ -1184,13 +1324,12 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         b.setAttribute('aria-pressed', String(on));
         b.disabled = full && !on;
         b.onclick = () => choose(on ? setup.cats.filter((id) => id !== cat.id) : [...setup.cats, cat.id]);
-        list.append(b);
+        box.append(b);
       }
-      box.append(list);
-      col.append(box);
+      cols.append(box);
     }
-
-    return col;
+    body.append(cols);
+    if (full) body.append(el('p', 'setup-sub', 'That makes six. To swap one, click it to take it off.'));
   }
 
   function captureTypedNames() {
@@ -1815,12 +1954,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       row.append(btn('Back to the board', 'quiet', () => { state.screen = 'board'; saveState(); render(); }));
     }
     row.append(
-      btn('Title page', 'quiet', () => {
-        syncSetupFromSave(state.mode || 'class');
-        state = { screen: 'setup' };
-        undoStack = [];
-        render();
-      })
+      btn('Title page', 'quiet', goToTitle)
     );
     panel.append(row);
     wrap.append(sheet);
@@ -1829,7 +1963,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   function renderScorebar() {
     scorebar.replaceChildren();
-    if (!state || state.screen === 'setup' || state.screen === 'end') {
+    if (!state.mode || state.screen === 'end') {
       scorebar.hidden = true;
       return;
     }
