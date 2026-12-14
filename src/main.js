@@ -1,8 +1,8 @@
-import '@fontsource-variable/fraunces';
-import '@fontsource/atkinson-hyperlegible/400.css';
-import '@fontsource/atkinson-hyperlegible/700.css';
-import './paint.css';
-import './style.css';
+import '@fontsource/im-fell-double-pica/400.css';
+import '@fontsource/libre-caslon-text/400.css';
+import '@fontsource/libre-caslon-text/400-italic.css';
+import '@fontsource/libre-caslon-text/700.css';
+import './sheet.css';
 import { mountJeopardy } from './game.js';
 
 mountJeopardy({

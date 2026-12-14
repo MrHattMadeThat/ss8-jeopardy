@@ -1,0 +1,14 @@
+# Where the pictures come from
+
+All are public domain, except the two drawings made for this game. The old pictures were taken from the Acadie
+project; `REPOS/acadie/docs/SOURCES.md` has the full notes.
+
+| File in `src/img/` | What it is | Source |
+|---|---|---|
+| the map, `champlain-island`, `ship`, `whale` | Champlain's map of St. Croix Island. The ship and whale are cut from the same map. | *Les Voyages du sieur de Champlain* (Paris, 1613), McGill copy, Internet Archive |
+| `champlain-habitation` | Champlain's picture of the settlement | Same book |
+| `louisbourg-1758` | Louisbourg, drawn by Capt. Charles Ince, engraved by Canot, 1762 | Yale |
+| `jefferys-order` | C. W. Jefferys, the order read to the Acadians in 1755 | Library and Archives Canada, 1972-26-768. The class reading dates it 1923; Wikimedia Commons credits a 1916 book. The clue avoids the date. |
+| `winslow-journal` | John Winslow's journal, p. 94 | Nova Scotia Historical Society *Collections*, vol. 3 (1883) |
+| `hiawatha-belt.svg` | A drawing of the Hiawatha Belt | Drawn for this game |
+| `aboiteau.svg` | An aboiteau at low tide, flap open. The box is square and runs downhill to the sea. | Drawn for this game |

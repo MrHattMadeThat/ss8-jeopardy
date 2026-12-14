@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" fill="none" stroke="#261b12" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+<rect width="900" height="460" fill="#f4ebd6" stroke="none"/>
+<path d="M0 386H210L205 400H0Z" fill="#b9cbcb" stroke="none"/>
+<path d="M0 386q18-6 36 0t36 0 36 0 36 0 36 0 30 0"/>
+<path d="M0 400H900V460H0Z" fill="#cdb68b"/>
+<path d="M205 400L318 96Q330 78 352 78H470Q492 78 506 96L640 400Z" fill="#b99b68"/>
+<g stroke-width="1.8"><path d="M300 170l26-10M290 214l30-12M356 120l34-6M420 130l38 4M350 190l40-6M440 190l46 6M330 250l44-6M420 246l52 4M520 220l26 10M500 280l44 8M310 290l40-4M560 310l26 10"/><path d="M340 78l-6-18M352 78l2-22M372 78l-3-18M392 78l5-22M414 78l-4-18M436 78l6-22M456 78l-2-18M474 80l8-18"/></g>
+<path d="M612 326H900V400H640Z" fill="#a8b07a" stroke="none"/><path d="M612 326H900"/>
+<g stroke-width="2"><path transform="translate(0 -34)" d="M690 360v-44m0 14l-9-9m9 9l9-9m-9 22l-9-9m9 9l9-9M740 360v-50m0 14l-9-9m9 9l9-9m-9 22l-9-9m9 9l9-9M790 360v-44m0 14l-9-9m9 9l9-9m-9 22l-9-9m9 9l9-9M840 360v-50m0 14l-9-9m9 9l9-9m-9 22l-9-9m9 9l9-9"/></g>
+<g transform="rotate(-5 430 346)">
+<path d="M196 322H664V370H196Z" fill="#e6d3a8"/><path d="M196 334H664M196 358H664" stroke-width="1.6"/>
+</g>
+<path d="M196 339L170 388" stroke-width="10" stroke="#8c2f1b"/><circle cx="196" cy="338" r="7" fill="#261b12"/>
+</svg>

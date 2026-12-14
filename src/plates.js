@@ -1,0 +1,22 @@
+// Pictures a clue can show (clue.image.src), and vignettes cut from Champlain's 1613 map.
+// Where each one comes from: docs/PICTURES.md
+import belt from './img/hiawatha-belt.svg';
+import aboiteau from './img/aboiteau.svg';
+import island from './img/champlain-island.webp';
+import habitation from './img/champlain-habitation.webp';
+import jefferys from './img/jefferys-order.webp';
+import louisbourg from './img/louisbourg-1758.webp';
+import winslow from './img/winslow-journal.webp';
+import whale from './img/whale.webp';
+import ship from './img/ship.webp';
+
+export const PLATES = {
+  'hiawatha-belt': belt,
+  aboiteau,
+  'champlain-island': island,
+  'champlain-habitation': habitation,
+  'jefferys-order': jefferys,
+  'louisbourg-1758': louisbourg,
+  'winslow-journal': winslow,
+};
+export const VIGNETTES = { whale, ship };

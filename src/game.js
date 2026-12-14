@@ -1,8 +1,11 @@
 import { VALUES, CATEGORIES, FINAL_JEOPARDY } from './content.js';
+import { PLATES, VIGNETTES } from './plates.js';
 import { sfx, isMuted, setMuted } from './audio.js';
 import { toCsv, downloadCsv, localDateStamp } from './scores.js';
 
-const SAVE_PREFIX = 'ss8-jeopardy-v2-';
+// Bump the version when the questions change: a saved game points at squares by position.
+const SAVE_PREFIX = 'ss8-jeopardy-v3-';
+const OLD_SAVE_PREFIX = 'ss8-jeopardy-v2-';
 const MAX_TEAMS = 10;
 const TIMER_OPTIONS = [0, 15, 20, 30, 45];
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -66,6 +69,16 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     return null;
   }
 
+  // Team names typed before the questions changed are still worth keeping.
+  function oldTeamNames(mode) {
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD_SAVE_PREFIX + mode));
+      return Array.isArray(old?.teams) ? old.teams.map((t) => String(t.name)) : [];
+    } catch {
+      return [];
+    }
+  }
+
   function syncSetupFromSave(mode) {
     const saved = loadSaved(mode);
     setup.mode = mode;
@@ -77,7 +90,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     } else {
       setup.teamCount = mode === 'duel' ? 2 : Math.max(2, setup.teamCount || 4);
       setup.seconds = 20;
-      setup.names = [];
+      setup.names = oldTeamNames(mode);
+      if (mode === 'class' && setup.names.length >= 2) setup.teamCount = Math.min(MAX_TEAMS, setup.names.length);
     }
   }
   syncSetupFromSave('class');
@@ -196,11 +210,11 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const readout = stage.querySelector('.timer-readout');
     if (!track || !fill || !readout) return;
     const frac = Math.max(0, timer.remainingMs / timer.totalMs);
-    fill.style.transform = `scaleX(${frac})`;
+    fill.style.clipPath = `inset(0 ${(1 - frac) * 100}% 0 0)`;
     const secsLeft = Math.ceil(timer.remainingMs / 1000);
     readout.textContent = timer.remainingMs > 0
-      ? (timer.paused ? `${secsLeft}s · Paused` : `${secsLeft}s`)
-      : 'Time';
+      ? (timer.paused ? 'Paused' : String(secsLeft))
+      : 'Time!';
     track.classList.toggle('low', timer.remainingMs > 0 && secsLeft <= 5);
     track.classList.toggle('out', timer.remainingMs <= 0);
     readout.classList.toggle('out', timer.remainingMs <= 0);
@@ -525,6 +539,21 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     renderScorebar();
   }
 
+  // A printed sheet: degree border outside, ruled page inside.
+  function makeSheet(cls, tag = 'section') {
+    const sheet = el(tag, `sheet ${cls}`);
+    const inner = el('div', 'sheet-inner');
+    sheet.append(inner);
+    return { sheet, inner };
+  }
+
+  function vignette(name) {
+    const img = el('img', 'vignette');
+    img.src = VIGNETTES[name];
+    img.alt = '';
+    return img;
+  }
+
   function renderTopbar() {
     topbar.replaceChildren();
     if (state.screen === 'setup') {
@@ -536,20 +565,20 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const brand = el('div', 'brand');
     brand.append(
       el('span', 'brand-title', 'Jeopardy'),
-      el('span', 'brand-mode', state.mode === 'duel' ? 'Lab 1v1' : 'Classroom')
+      el('span', 'brand-mode', 'Grade 8 Social Studies')
     );
     topbar.append(brand);
 
     if (state.screen === 'board') {
       const turn = el('div', 'turn-badge');
-      turn.append(el('span', 'turn-dot'), el('strong', null, state.teams[state.control].name), ' picks');
+      turn.append(el('strong', null, state.teams[state.control].name), ' picks a square');
       topbar.append(turn);
     }
 
     const tools = el('div', 'toolbar');
 
     if (editingScores && state.screen === 'board') {
-      tools.append(btn('Done Editing', 'gold', () => { editingScores = false; render(); }));
+      tools.append(btn('Done fixing scores', 'gold', () => { editingScores = false; render(); }));
     }
 
     const u = btn('Undo', 'quiet', doUndo);
@@ -557,17 +586,17 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     tools.append(u);
 
     tools.append(
-      btn(isMuted() ? 'Muted' : 'Sound', 'quiet', () => {
+      btn(isMuted() ? 'Turn sound on' : 'Mute', 'quiet', () => {
         setMuted(!isMuted());
         renderTopbar();
       }),
-      btn(document.fullscreenElement ? 'Exit Full' : 'Fullscreen', 'quiet', toggleFullscreen)
+      btn(document.fullscreenElement ? 'Exit full screen' : 'Full screen', 'quiet', toggleFullscreen)
     );
 
     // Consolidated Game Menu popover
     if (state.screen === 'board') {
       const wrap = el('div', 'menu-wrap');
-      const mBtn = btn('Menu ▾', '', (e) => {
+      const mBtn = btn('Menu', '', (e) => {
         e.stopPropagation();
         menuOpen = !menuOpen;
         pop.hidden = !menuOpen;
@@ -576,7 +605,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       pop.hidden = !menuOpen;
 
       if (state.mode === 'class') {
-        pop.append(btn(editingScores ? 'Done Editing Scores' : 'Edit Scores (±100)', '', () => {
+        pop.append(btn(editingScores ? 'Done fixing scores' : 'Fix scores', '', () => {
           editingScores = !editingScores;
           menuOpen = false;
           render();
@@ -584,14 +613,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       }
       pop.append(
         btn('Final Jeopardy', '', startFinalJeopardy),
-        btn('Export Scores (.csv)', '', () => { menuOpen = false; exportCsv(); renderTopbar(); }),
+        btn('Save scores to a file', '', () => { menuOpen = false; exportCsv(); renderTopbar(); }),
         el('div', 'menu-sep'),
-        btn('End Game', '', () => {
+        btn('End game', '', () => {
           menuOpen = false;
           if (confirm('End the game and show final standings?')) finishGame();
           else renderTopbar();
         }),
-        btn('Title Screen', '', () => {
+        btn('Title page', '', () => {
           stopTimer();
           menuOpen = false;
           syncSetupFromSave(state.mode || 'class');
@@ -610,19 +639,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   function renderSetup() {
     const wrap = el('div', 'title-stage');
 
-    // Hero title
+    const { sheet, inner: panel } = makeSheet('setup-panel');
+
     const hero = el('header', 'hero');
     hero.append(
-      el('p', 'hero-kicker', 'Grade 8 Social Studies'),
-      el('h1', 'hero-title', 'Jeopardy')
+      el('h1', 'hero-title', 'Jeopardy'),
+      el('p', 'hero-sub', 'Grade 8 Social Studies, the whole term')
     );
-    const rule = el('div', 'hero-rule');
-    rule.append(el('span', 'hero-diamond'));
-    hero.append(rule);
-    wrap.append(hero);
-
-    // Unified dark-slate setup cabinet
-    const panel = el('section', 'setup-panel');
+    panel.append(hero);
 
     // Mode tabs
     const modeBar = el('div', 'mode-bar');
@@ -631,19 +655,19 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const classOpt = el('button', 'mode-opt');
     classOpt.type = 'button';
     classOpt.setAttribute('aria-pressed', String(setup.mode === 'class'));
-    classOpt.append(el('strong', null, 'Classroom'), el('span', null, 'SMART Board · 2–10 Teams'));
+    classOpt.append(el('strong', null, 'Whole class'), el('span', null, '2 to 10 teams, SMART Board'));
     classOpt.onclick = () => { syncSetupFromSave('class'); render(); };
 
     const duelOpt = el('button', 'mode-opt');
     duelOpt.type = 'button';
     duelOpt.setAttribute('aria-pressed', String(setup.mode === 'duel'));
-    duelOpt.append(el('strong', null, 'Lab 1v1'), el('span', null, 'Two Players · Buzz-In'));
+    duelOpt.append(el('strong', null, 'Two players'), el('span', null, 'One computer, buzz in'));
     duelOpt.onclick = () => { syncSetupFromSave('duel'); render(); };
 
     modeBar.append(classOpt, duelOpt);
     panel.append(modeBar);
 
-    const body = el('div', 'setup-body');
+    const body = panel;
     const isDuel = setup.mode === 'duel';
 
     // Resume saved game if present
@@ -653,12 +677,11 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       const banner = el('div', 'resume-banner');
       const p = el('p');
       p.append(
-        `Saved ${isDuel ? '1v1 Match' : 'Class Game'} `,
-        el('span', null, `· ${played} of ${totalSquares()} played`)
+        `Game in progress: ${played} of ${totalSquares()} squares played`
       );
       banner.append(
         p,
-        btn('Resume', 'gold', () => {
+        btn('Keep playing', 'gold', () => {
           state = saved;
           if (state.screen === 'setup') state.screen = 'board';
           undoStack = [];
@@ -691,7 +714,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         setup.teamCount = Math.min(MAX_TEAMS, setup.teamCount + 1);
         render();
       };
-      step.append(dec, el('span', null, `${setup.teamCount} Teams`), inc);
+      step.append(dec, el('span', null, `${setup.teamCount} teams`), inc);
       rHead.append(step);
     }
     body.append(rHead);
@@ -718,10 +741,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const opts = el('div', 'options-row');
 
     const tGroup = el('div', 'opt-group');
-    tGroup.append(el('span', 'section-label', 'Timer'));
+    tGroup.append(el('span', 'section-label', 'Seconds to answer'));
     const tSeg = el('div', 'seg');
     for (const s of TIMER_OPTIONS) {
-      const b = el('button', null, s ? `${s}s` : 'Off');
+      const b = el('button', null, s ? String(s) : 'Off');
       b.type = 'button';
       b.setAttribute('aria-pressed', String(setup.seconds === s));
       b.onclick = () => { setup.seconds = s; render(); };
@@ -730,9 +753,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     tGroup.append(tSeg);
 
     const rGroup = el('div', 'opt-group');
-    rGroup.append(el('span', 'section-label', 'Misses'));
+    rGroup.append(el('span', 'section-label', 'First wrong answer'));
     const rSeg = el('div', 'seg');
-    for (const [id, label] of [['classroom', 'Free 1st Miss'], ['classic', 'Classic (−Pts)']]) {
+    for (const [id, label] of [['classroom', 'Costs nothing'], ['classic', 'Loses points']]) {
       const b = el('button', null, label);
       b.type = 'button';
       b.setAttribute('aria-pressed', String(setup.stealRule === id));
@@ -751,16 +774,18 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       hint.append(
         'Buzz: ',
         el('span', 'key-cap', 'A'),
-        ' vs ',
+        ' or ',
         el('span', 'key-cap', 'L'),
-        ' · Choices: ',
-        el('span', 'key-cap', '1–4')
+        '  Answer: ',
+        el('span', 'key-cap', '1'),
+        ' to ',
+        el('span', 'key-cap', '4')
       );
     } else {
-      hint.append('2 Daily Doubles · Right wins 2× wager');
+      hint.append('Two Daily Doubles are hidden on the board.');
     }
 
-    const startBtn = btn(isDuel ? 'Start 1v1' : 'Play', 'gold lg', () => {
+    const startBtn = btn('Start', 'gold lg', () => {
       captureTypedNames();
       const names = Array.from({ length: count }, (_, i) =>
         (setup.names[i] || '').trim() || (isDuel ? `Player ${i + 1}` : `Team ${i + 1}`)
@@ -776,8 +801,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     foot.append(hint, startBtn);
     body.append(foot);
 
-    panel.append(body);
-    wrap.append(panel);
+    wrap.append(sheet, el('p', 'plate-credit', 'St. Croix Island, drawn by Samuel de Champlain, printed 1613'));
     stage.append(wrap);
   }
 
@@ -787,8 +811,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   }
 
   function renderBoard() {
-    const frame = el('div', 'board-frame');
-    const grid = el('div', 'board-grid');
+    const { sheet: frame, inner: grid } = makeSheet('board-frame', 'div');
+    grid.classList.add('board-grid');
     for (const cat of CATEGORIES) {
       grid.append(el('div', 'cat-cell', cat.name));
     }
@@ -808,7 +832,6 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         grid.append(tile);
       });
     });
-    frame.append(grid);
     stage.append(frame);
   }
 
@@ -816,7 +839,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const o = state.open;
     const { cat, clue, value } = clueAt(o.key);
     const isDuel = state.mode === 'duel';
-    const card = el('section', 'clue-card');
+    const { sheet, inner: card } = makeSheet('clue-card');
 
     const head = el('header', 'clue-head');
     head.append(el('span', 'clue-cat', cat.name));
@@ -824,7 +847,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       ? fmtPts(value)
       : o.dd.bet == null
         ? 'Daily Double'
-        : `Daily Double · ${fmtPts(o.dd.bet)}`;
+        : `Daily Double for ${fmtPts(o.dd.bet)}`;
     head.append(el('span', 'clue-val', valText));
     card.append(head);
 
@@ -835,7 +858,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       const maxBet = Math.max(team.score, 500);
 
       const body = el('div', 'clue-body');
-      body.append(el('p', 'dd-banner', 'Daily Double'));
+      body.append(vignette('whale'), el('p', 'dd-banner', 'Daily Double'));
 
       if (!isDuel) {
         const whoRow = el('div', 'dd-row');
@@ -853,13 +876,13 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       }
 
       const note = el('p', 'dd-note');
-      note.append(el('b', null, team.name), ` · Wager 0–${fmtPts(maxBet)} · Right wins 2×`);
+      note.append(el('b', null, team.name), ` can bet up to ${fmtPts(maxBet)}. Right wins double the bet. Wrong loses it.`);
       body.append(note);
 
       const betRow = el('div', 'dd-row');
       const presets = [...new Set([100, 200, 300, 500, maxBet])].filter((v) => v <= maxBet).sort((a, b) => a - b);
       for (const p of presets) {
-        betRow.append(btn(p === maxBet ? `All In (${fmtPts(p)})` : fmtPts(p), 'gold lg', () => placeDailyDoubleBet(p)));
+        betRow.append(btn(p === maxBet && p > 500 ? `All ${fmtPts(p)}` : fmtPts(p), 'lg', () => placeDailyDoubleBet(p)));
       }
 
       const custom = el('div', 'dd-custom');
@@ -877,7 +900,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         inp.value = Math.min(maxBet, (Number(inp.value) || 0) + 50);
         ddDraft.bet = inp.value;
       });
-      const lock = btn('Lock', 'gold', () => placeDailyDoubleBet(inp.value));
+      const lock = btn('Bet', 'gold', () => placeDailyDoubleBet(inp.value));
       inp.oninput = () => { ddDraft.bet = inp.value; };
       inp.onkeydown = (e) => { if (e.key === 'Enter') placeDailyDoubleBet(inp.value); };
       custom.append(minus, inp, plus, lock);
@@ -885,12 +908,25 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
       body.append(betRow);
       card.append(body);
-      stage.append(card);
+      stage.append(sheet);
       return;
     }
 
     // Active Clue Body
-    const body = el('div', 'clue-body');
+    const plateSrc = clue.image && PLATES[clue.image.src];
+    const choicesShown = !o.revealed && (isDuel ? o.buzzed != null || !!o.dd : o.hintsShown);
+    const bodyWrap = el('div', 'clue-body' + (plateSrc ? ' has-plate' : '') + (o.revealed || choicesShown ? ' small' : ''));
+    let body = bodyWrap;
+    if (plateSrc) {
+      const fig = el('figure', 'plate');
+      const img = el('img');
+      img.src = plateSrc;
+      img.alt = clue.image.alt || '';
+      fig.append(img);
+      if (clue.image.caption) fig.append(el('figcaption', null, clue.image.caption));
+      body = el('div', 'clue-main');
+      bodyWrap.append(fig, body);
+    }
     body.append(el('p', 'clue-text', clue.clue));
 
     if (isDuel && !o.revealed) {
@@ -903,7 +939,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           b.onclick = () => duelBuzz(i);
           b.append(el('span', 'buzzer-name', t.name));
           const kLine = el('span', 'buzzer-key');
-          kLine.append(el('kbd', null, i === 0 ? 'A' : 'L'), ' Buzz In');
+          kLine.append('Press ', el('kbd', null, i === 0 ? 'A' : 'L'));
           b.append(kLine);
           bzRow.append(b);
         });
@@ -916,36 +952,32 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     }
 
     if (o.revealed) {
-      const ans = el('div', 'answer-paper');
-      const meta = el('div', 'answer-meta');
-      meta.append(el('span', 'answer-label', 'Answer'), el('span', 'answer-source', clue.source));
-      ans.append(meta, el('p', 'answer-text', clue.answer));
-      body.append(ans);
+      body.append(buildAnswer(clue));
 
       if (o.last) {
         const tName = state.teams[o.last.team].name;
         const msg = o.last.right
-          ? `${tName}  +${fmtPts(o.last.points)}`
+          ? `${tName} wins ${fmtPts(o.last.points)}`
           : o.last.points
-            ? `${tName}  −${fmtPts(Math.abs(o.last.points))}`
-            : `${tName}  ·  No points lost`;
+            ? `${tName} loses ${fmtPts(Math.abs(o.last.points))}`
+            : `${tName} loses nothing`;
         body.append(el('p', 'result-note ' + (o.last.right ? 'win' : 'miss'), msg));
       }
     }
 
-    card.append(body);
+    card.append(bodyWrap);
 
-    // Sleek timer bar
+    // Timer (the map's scale bar)
     const showTimer = state.seconds && !o.revealed && (!isDuel || o.buzzed != null || o.dd);
     if (showTimer) {
       const tRow = el('div', 'timer-row');
       const track = el('div', 'timer-track');
       track.append(el('div', 'timer-fill'));
-      const readout = el('span', 'timer-readout', `${state.seconds}s`);
+      const readout = el('span', 'timer-readout', String(state.seconds));
       const pauseBtn = btn(timer?.paused ? 'Resume' : 'Pause', 'quiet', togglePauseTimer);
       pauseBtn.setAttribute('data-pause-btn', '1');
       tRow.append(track, readout, pauseBtn);
-      if (!isDuel) tRow.append(btn('+10s', 'quiet', () => addTime(10)));
+      if (!isDuel) tRow.append(btn('10 more seconds', 'quiet', () => addTime(10)));
       card.append(tRow);
       requestAnimationFrame(updateTimerDom);
     }
@@ -956,7 +988,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
     if (o.revealed) {
       foot.append(el('div', 'clue-status', ''));
-      const back = btn(allUsed() ? 'Final Standings →' : 'Back to Board', 'gold lg', returnToBoard);
+      const back = btn(allUsed() ? 'See final scores' : 'Back to the board', 'gold lg', returnToBoard);
       actions.append(back);
       setTimeout(() => back.focus(), 0);
     } else if (isDuel) {
@@ -964,10 +996,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       if (o.dd) {
         status.append(el('b', null, state.teams[o.dd.team].name));
       } else if (o.buzzed == null) {
-        status.append('Buzz to answer');
-        actions.append(btn('Reveal Answer', 'quiet', revealAnswer));
+        status.append('Read the question, then buzz in.');
+        actions.append(btn('Show answer', 'quiet', revealAnswer));
       } else if (o.tried.length > 0) {
-        status.append(el('b', null, state.teams[o.buzzed].name), el('span', 'steal-tag', `Steal · −${fmtPts(value)} on miss`));
+        status.append(el('b', null, state.teams[o.buzzed].name), el('span', 'steal-tag', `can steal, but a wrong answer loses ${fmtPts(value)}`));
         actions.append(btn('Pass', 'quiet', revealAnswer));
       } else {
         status.append(el('b', null, state.teams[o.buzzed].name));
@@ -982,11 +1014,11 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
       const status = el('div', 'clue-status');
       status.append(el('b', null, activeName));
-      if (isSteal) status.append(el('span', 'steal-tag', 'Steal'));
+      status.append(isSteal ? el('span', 'steal-tag', 'can steal') : ' to answer');
       foot.append(status);
 
-      const yes = btn(`✓ Correct (+${fmtPts(gain)})`, 'good lg', () => judgeSelected(true));
-      const no = btn(lose ? `✗ Wrong (−${fmtPts(lose)})` : '✗ Wrong (Free)', 'bad lg', () => judgeSelected(false));
+      const yes = btn(`✓ Right, +${fmtPts(gain)}`, 'good lg', () => judgeSelected(true));
+      const no = btn(lose ? `✗ Wrong, −${fmtPts(lose)}` : '✗ Wrong', 'bad lg', () => judgeSelected(false));
       if (activeIdx == null) {
         yes.disabled = true;
         no.disabled = true;
@@ -995,18 +1027,26 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
       if (!o.dd) {
         actions.append(
-          btn(o.hintsShown ? 'Hide Hints' : 'Hints', 'quiet', () => { o.hintsShown = !o.hintsShown; render(); }),
-          btn('Reveal', 'quiet', revealAnswer)
+          btn(o.hintsShown ? 'Hide choices' : 'Show choices', 'quiet', () => { o.hintsShown = !o.hintsShown; render(); }),
+          btn('Show answer', 'quiet', revealAnswer)
         );
         if (o.tried.length === 0) {
-          actions.append(btn('Cancel', 'quiet', cancelClue));
+          actions.append(btn('Put it back', 'quiet', cancelClue));
         }
       }
     }
 
     foot.append(actions);
     card.append(foot);
-    stage.append(card);
+    stage.append(sheet);
+  }
+
+  function buildAnswer(clue) {
+    const ans = el('div', 'answer-paper');
+    ans.append(el('p', 'answer-text', clue.answer));
+    if (clue.note) ans.append(el('p', 'answer-note', clue.note));
+    if (clue.source) ans.append(el('p', 'answer-source', clue.source));
+    return ans;
   }
 
   function buildChoiceGrid(clue, o, interactive) {
@@ -1030,24 +1070,24 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   function renderFinalJeopardy() {
     const fj = state.fj;
-    const card = el('section', 'clue-card');
+    const { sheet, inner: card } = makeSheet('clue-card final' + (state.teams.length > 4 ? ' many' : ''));
     const head = el('header', 'clue-head');
     head.append(
-      el('span', 'clue-cat', `Final Jeopardy · ${FINAL_JEOPARDY.category}`),
-      el('span', 'clue-val', fj.phase === 'wager' ? 'Wagers' : 'Final Clue')
+      el('span', 'clue-cat', 'Final Jeopardy'),
+      el('span', 'clue-val', fj.phase === 'wager' ? 'Place your bets' : FINAL_JEOPARDY.category)
     );
     card.append(head);
 
     const body = el('div', 'clue-body');
 
     if (fj.phase === 'wager') {
-      body.append(el('p', 'dd-banner', FINAL_JEOPARDY.category));
+      body.append(vignette('ship'), el('p', 'dd-banner', FINAL_JEOPARDY.category));
       const grid = el('div', 'fj-grid');
       state.teams.forEach((t, i) => {
         const maxW = Math.max(t.score, 500);
         const box = el('div', 'fj-card');
         const ch = el('div', 'fj-head');
-        ch.append(el('span', null, t.name), el('span', null, `Max ${fmtPts(maxW)}`));
+        ch.append(el('span', null, t.name), el('span', null, `up to ${fmtPts(maxW)}`));
         const inp = el('input');
         inp.type = 'number';
         inp.min = 0;
@@ -1061,20 +1101,17 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         qRow.append(
           btn('0', 'quiet', () => { fj.wagers[i] = 0; inp.value = 0; }),
           btn('Half', 'quiet', () => { const h = Math.round(maxW / 2 / 50) * 50; fj.wagers[i] = h; inp.value = h; }),
-          btn('All In', 'gold', () => { fj.wagers[i] = maxW; inp.value = maxW; })
+          btn('All', 'quiet', () => { fj.wagers[i] = maxW; inp.value = maxW; })
         );
         box.append(ch, inp, qRow);
         grid.append(box);
       });
       body.append(grid);
     } else {
+      if (fj.phase === 'answer') body.classList.add('small');
       body.append(el('p', 'clue-text', FINAL_JEOPARDY.clue));
       if (fj.phase === 'answer') {
-        const ans = el('div', 'answer-paper');
-        const meta = el('div', 'answer-meta');
-        meta.append(el('span', 'answer-label', 'Answer'), el('span', 'answer-source', FINAL_JEOPARDY.source));
-        ans.append(meta, el('p', 'answer-text', FINAL_JEOPARDY.answer));
-        body.append(ans);
+        body.append(buildAnswer(FINAL_JEOPARDY));
 
         const grid = el('div', 'fj-grid');
         state.teams.forEach((t, i) => {
@@ -1082,7 +1119,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           const judged = fj.judged[i];
           const box = el('div', 'fj-card');
           const ch = el('div', 'fj-head');
-          ch.append(el('span', null, t.name), el('span', null, fmtPts(w)));
+          ch.append(el('span', null, t.name), el('span', null, `bet ${fmtPts(w)}`));
           const jRow = el('div', 'fj-row');
           jRow.append(
             btn('✓ Right', judged === true ? 'good' : 'quiet', () => judgeFinalTeam(i, true)),
@@ -1101,7 +1138,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     if (fj.phase === 'wager') {
       foot.append(
         btn('Back', 'quiet', () => { state.screen = 'board'; saveState(); render(); }),
-        btn('Reveal Clue →', 'gold lg', () => {
+        btn('Show the question', 'gold lg', () => {
           pushUndo();
           fj.phase = 'clue';
           saveState();
@@ -1116,7 +1153,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         tRow.style.flex = '1';
         const track = el('div', 'timer-track');
         track.append(el('div', 'timer-fill'));
-        const readout = el('span', 'timer-readout', `${Math.max(state.seconds, 45)}s`);
+        const readout = el('span', 'timer-readout', String(Math.max(state.seconds, 45)));
         const pauseBtn = btn(timer?.paused ? 'Resume' : 'Pause', 'quiet', togglePauseTimer);
         pauseBtn.setAttribute('data-pause-btn', '1');
         tRow.append(track, readout, pauseBtn);
@@ -1125,7 +1162,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       } else {
         foot.append(el('div', 'clue-status', ''));
       }
-      foot.append(btn('Show Answer →', 'gold lg', () => {
+      foot.append(btn('Show the answer', 'gold lg', () => {
         stopTimer();
         pushUndo();
         fj.phase = 'answer';
@@ -1135,22 +1172,18 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     } else {
       foot.append(
         el('div', 'clue-status', ''),
-        btn('Final Standings →', 'gold lg', finishGame)
+        btn('See final scores', 'gold lg', finishGame)
       );
     }
 
     card.append(foot);
-    stage.append(card);
+    stage.append(sheet);
   }
 
   function renderEnd() {
-    const panel = el('section', 'end-panel');
-    const head = el('header', 'end-head');
-    head.append(
-      el('p', 'hero-kicker', state.mode === 'duel' ? 'Lab 1v1' : 'Classroom'),
-      el('h1', null, 'Final Scores')
-    );
-    panel.append(head);
+    const wrap = el('div', 'end-stage');
+    const { sheet, inner: panel } = makeSheet('end-panel');
+    panel.append(el('h1', null, 'Final scores'));
 
     const ranked = state.teams.map((t, i) => ({ ...t, i })).sort((a, b) => b.score - a.score);
     const topScore = ranked[0]?.score ?? 0;
@@ -1176,12 +1209,12 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         })
       );
     }
-    row.append(btn('Export CSV', state.mode === 'class' ? 'gold lg' : '', exportCsv));
+    row.append(btn('Save scores to a file', state.mode === 'class' ? 'gold lg' : '', exportCsv));
     if (!allUsed()) {
-      row.append(btn('Back to Board', 'quiet', () => { state.screen = 'board'; saveState(); render(); }));
+      row.append(btn('Back to the board', 'quiet', () => { state.screen = 'board'; saveState(); render(); }));
     }
     row.append(
-      btn('Title Screen', 'quiet', () => {
+      btn('Title page', 'quiet', () => {
         syncSetupFromSave(state.mode || 'class');
         state = { screen: 'setup' };
         undoStack = [];
@@ -1189,7 +1222,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       })
     );
     panel.append(row);
-    stage.append(panel);
+    wrap.append(sheet);
+    stage.append(wrap);
   }
 
   function renderScorebar() {
@@ -1199,6 +1233,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       return;
     }
     scorebar.hidden = false;
+
+    scorebar.classList.toggle('many', state.teams.length > 5);
 
     const onBoard = state.screen === 'board';
     const onClue = state.screen === 'clue' && state.open && !state.open.revealed && !(state.open.dd && state.open.dd.bet == null);
