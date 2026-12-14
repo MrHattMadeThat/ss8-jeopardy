@@ -1,147 +1,132 @@
-/* Shared materials adapted from the Acadie visual system:
-   carved wood bevels, painted paper grain, warm parchment, deep pine, and burnished gold. */
+/* Unified visual tokens — Deep Atlantic Navy, Burnished Brass, and Archival Ivory.
+   Inspired by the Grade 8 Social Studies handouts (Atlantic navy waves, wampum plum,
+   warm paper, and crisp editorial typography). */
 
 :root {
-  --frame-light: #cf9362;
-  --frame-wood: #925e3d;
-  --frame-shade: #61402c;
-  --frame-ink: #170f0c;
-  --frame-text: #fff3dc;
-  --frame-face: linear-gradient(165deg, #322b24, #1c1917 65%);
-  --frame-bevel: inset 1px 1px 0 #ffdfab44, inset -1px -1px 0 #0009,
-    0 0 0 1px var(--frame-ink), 1px 3px 0 var(--frame-ink);
+  /* Core surfaces */
+  --bg-void: #0a121e;
+  --bg-deep: #0f1a2b;
+  --bg-surface: #15243b;
+  --bg-surface-hi: #1d3150;
+  --bg-recessed: #0b1422;
 
-  --paint-paper: #f4ecd9;
-  --paint-ink: #252d27;
-  --paint-accent: #214e4c;
-  --paint-accent-light: #32655f;
-  --paint-gold: #efc079;
-  --paint-stripe: linear-gradient(90deg, #33586b 0 34%, #e9dab7 34% 68%, #a34f36 68%);
-  --paint-edge: polygon(.3% 1%, 24% .5%, 45% 1%, 74% 0, 99.6% .6%, 100% 41%, 99.5% 99%, 69% 99.6%, 43% 99%, .2% 100%, .5% 68%, 0 27%);
-  --paint-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.45 .72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23888' opacity='.12' filter='url(%23g)' d='M0 0h160v120H0z'/%3E%3C/svg%3E");
+  /* Archival paper (used strictly for revealed answers & final podium) */
+  --paper: #f6f0e2;
+  --paper-2: #eae0cb;
+  --paper-ink: #152132;
+  --paper-muted: #5a6472;
 
-  --bark: var(--paint-paper);
-  --bark-2: #e5dac1;
-  --bark-3: #cfc2a3;
-  --ink: var(--paint-ink);
-  --ink-2: #5d5446;
-  --pine: #203631;
-  --pine-deep: #142220;
-  --pine-mid: #1a2d29;
-  --accent: var(--paint-accent);
-  --accent-2: var(--paint-accent-light);
-  --accent-soft: #dce7dc;
-  --shell: #fff6df;
-  --gold: var(--paint-gold);
-  --good: #285d40;
-  --good-hover: #337551;
-  --good-bg: #e2efe2;
-  --bad: #8e3825;
-  --bad-hover: #ab4630;
-  --bad-bg: #f7e3da;
-  --plum: #4d345c;
-  --plum-hover: #624375;
-  --line: #c7b99a;
+  /* Brass & Gold accents */
+  --gold: #e8be68;
+  --gold-bright: #f7d88f;
+  --gold-dim: #9e7e3e;
+  --gold-line: rgba(232, 190, 104, 0.34);
+  --gold-glow: rgba(232, 190, 104, 0.16);
 
-  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
-  --sans: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  /* Ink & hairlines */
+  --ink: #f4f1e8;
+  --ink-2: #a8b7cc;
+  --ink-3: #6c7d96;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-hi: rgba(255, 255, 255, 0.22);
+
+  /* Functional judgment colors (refined, muted to harmonize with navy & brass) */
+  --good: #1f6f4a;
+  --good-hi: #27875a;
+  --good-soft: rgba(31, 111, 74, 0.22);
+  --good-ink: #a7eccb;
+
+  --bad: #9c332a;
+  --bad-hi: #b83f34;
+  --bad-soft: rgba(156, 51, 42, 0.22);
+  --bad-ink: #f9bdb6;
+
+  /* Lab 1v1 player colors (Atlantic sapphire & Wampum plum) */
+  --p1: #1d4e73;
+  --p1-hi: #256291;
+  --p2: #4e2f63;
+  --p2-hi: #633c7d;
+
+  /* Subtle archival paper/canvas grain */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' fill='%23fff' opacity='0.035' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Typography */
+  --display: 'Fraunces Variable', Georgia, serif;
+  --sans: 'Atkinson Hyperlegible', system-ui, -apple-system, sans-serif;
 }
 
-.paint-paper {
-  color: var(--paint-ink);
-  background: var(--paint-grain), linear-gradient(180deg, #fbf7ec, var(--paint-paper) 35%, #efe5cf);
-  border: 2px solid var(--frame-wood);
-  box-shadow: 0 0 0 1px var(--frame-ink), 4px 6px 0 #0c0907aa;
-}
-
-.paint-button,
-.paint-box {
-  background: var(--paint-grain), var(--frame-face);
-  border: 2px solid;
-  border-color: var(--frame-light) var(--frame-shade) var(--frame-shade) var(--frame-wood);
-  box-shadow: var(--frame-bevel);
-  color: var(--frame-text);
-}
-
-.paint-button {
+/* Base game button */
+.g-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 0.55em 1.15em;
-  font: 700 0.98rem/1.1 var(--sans);
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--line-hi);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font: 700 0.92rem/1 var(--sans);
+  letter-spacing: 0.02em;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.1s, transform 0.08s;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, transform 0.08s;
 }
-
-.paint-button:hover:not(:disabled) {
-  --frame-face: linear-gradient(160deg, #4a3b2d, #2d231d);
+.g-btn:hover:not(:disabled) {
+  background: var(--bg-surface-hi);
+  border-color: var(--gold-dim);
 }
-
-.paint-button:active:not(:disabled) {
+.g-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
-
-.paint-button:focus-visible {
-  outline: 3px solid var(--gold);
-  outline-offset: 2px;
-}
-
-.paint-button:disabled {
-  opacity: 0.4;
+.g-btn:disabled {
+  opacity: 0.35;
   cursor: default;
 }
 
-.paint-button.primary {
-  --frame-face: linear-gradient(165deg, #2d625e, #1b3d3b 70%);
-  --frame-light: #7db4ad;
-  --frame-wood: #3e706b;
-  --frame-shade: #152e2c;
+.g-btn.gold {
+  background: var(--gold);
+  border-color: var(--gold-bright);
+  color: #131b29;
 }
-.paint-button.primary:hover:not(:disabled) {
-  --frame-face: linear-gradient(165deg, #387772, #234c49 70%);
-}
-
-.paint-button.gold {
-  --frame-face: linear-gradient(165deg, #f3cb85, #c99441 75%);
-  --frame-light: #ffe7b8;
-  --frame-wood: #b07c2e;
-  --frame-shade: #6e4a14;
-  color: #1c140a;
-}
-.paint-button.gold:hover:not(:disabled) {
-  --frame-face: linear-gradient(165deg, #f8d89c, #d9a44f 75%);
+.g-btn.gold:hover:not(:disabled) {
+  background: var(--gold-bright);
+  border-color: #fff3d1;
 }
 
-.paint-button.good {
-  --frame-face: linear-gradient(165deg, #357652, #214e36 75%);
-  --frame-light: #7cc49b;
-  --frame-wood: #3a7a56;
-  --frame-shade: #163624;
+.g-btn.good {
+  background: var(--good);
+  border-color: #3aa170;
+  color: #fff;
 }
-.paint-button.good:hover:not(:disabled) {
-  --frame-face: linear-gradient(165deg, #408d63, #295f42 75%);
-}
-
-.paint-button.bad {
-  --frame-face: linear-gradient(165deg, #a84631, #782c1d 75%);
-  --frame-light: #e08d79;
-  --frame-wood: #9c402c;
-  --frame-shade: #521d12;
-}
-.paint-button.bad:hover:not(:disabled) {
-  --frame-face: linear-gradient(165deg, #bf523b, #8c3523 75%);
+.g-btn.good:hover:not(:disabled) {
+  background: var(--good-hi);
+  border-color: #54bf8c;
 }
 
-.paint-button.ghost {
+.g-btn.bad {
+  background: var(--bad);
+  border-color: #c9564b;
+  color: #fff;
+}
+.g-btn.bad:hover:not(:disabled) {
+  background: var(--bad-hi);
+  border-color: #e06d63;
+}
+
+.g-btn.quiet {
   background: transparent;
-  border-color: #ffffff30;
-  box-shadow: none;
-  color: #e4decb;
+  border-color: var(--line);
+  color: var(--ink-2);
 }
-.paint-button.ghost:hover:not(:disabled) {
-  background: #ffffff12;
-  border-color: #ffffff55;
+.g-btn.quiet:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--line-hi);
+  color: var(--ink);
+}
+
+.g-btn.lg {
+  min-height: 54px;
+  padding: 0 26px;
+  font-size: 1.08rem;
 }
