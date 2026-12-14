@@ -1,11 +1,17 @@
 // Grade 8 Social Studies: term review Jeopardy.
 // Built from the three unit tests (Empowerment, Wabanaki and Wampum, Acadie and Sources)
 // and checked against the class readings. Reworded on purpose: no clue copies a test question.
+// The categories that go past the readings are in geography.js and culture.js.
+// A square can hold one clue or a list of them. With a list, the game picks one it has not used lately.
+
+import { GEOGRAPHY, GEOGRAPHY_FINALS } from './geography.js';
+import { CULTURE, CULTURE_FINALS } from './culture.js';
 
 export const VALUES = [100, 200, 300, 400, 500];
 
-export const CATEGORIES = [
+const TERM = [
   {
+    id: 'empowerment',
     name: 'Empowerment',
     clues: [
       {
@@ -61,6 +67,7 @@ export const CATEGORIES = [
     ],
   },
   {
+    id: 'woven-words',
     name: 'Woven Words',
     clues: [
       {
@@ -126,6 +133,7 @@ export const CATEGORIES = [
     ],
   },
   {
+    id: 'wabanaki',
     name: 'People of the Dawn',
     clues: [
       {
@@ -181,6 +189,7 @@ export const CATEGORIES = [
     ],
   },
   {
+    id: 'island',
     name: 'The Island',
     clues: [
       {
@@ -241,6 +250,7 @@ export const CATEGORIES = [
     ],
   },
   {
+    id: 'upheaval',
     name: 'The Upheaval',
     clues: [
       {
@@ -306,6 +316,7 @@ export const CATEGORIES = [
     ],
   },
   {
+    id: 'sources',
     name: 'Primary or Secondary?',
     clues: [
       {
@@ -392,16 +403,30 @@ export const CATEGORIES = [
   },
 ];
 
-export const FINAL_JEOPARDY = {
+const TERM_FINAL = {
   category: 'Who Is in Control?',
   clue: 'Pick one: the Wabanaki, the Haudenosaunee or the Acadians. How did they keep control over their own lives?',
   answer: 'For example: the Wabanaki built their own canoes, so they could go where they chose.',
   note: 'Right means one people, plus one true thing they did to run their own lives. Haudenosaunee: made one law of peace, kept it with wampum. Acadians: grew their own food, stayed neutral, came back, kept their language.',
-  choices: [
-    'The Acadians promised to fight for the British king',
-    'The Haudenosaunee let one nation rule all the others',
-    'The Wabanaki made what they needed from the forest',
-    'The Wabanaki let one family pick every new chief',
-  ],
-  correct: 2,
 };
+
+// A board is six categories, picked on the title page, where they are listed by group.
+export const BOARD_SIZE = 6;
+export const GROUPS = [
+  { id: 'term', name: 'This term' },
+  { id: 'geography', name: 'Canada and geography' },
+  { id: 'culture', name: 'Culture and fun' },
+];
+const inGroup = (group, items) => items.map((item) => ({ ...item, group }));
+
+export const CATEGORIES = [
+  ...inGroup('term', TERM),
+  ...inGroup('geography', GEOGRAPHY),
+  ...inGroup('culture', CULTURE),
+];
+export const FINALS = [
+  ...inGroup('term', [TERM_FINAL]),
+  ...inGroup('geography', GEOGRAPHY_FINALS),
+  ...inGroup('culture', CULTURE_FINALS),
+];
+export const cluesFor = (cat, row) => [].concat(cat.clues[row]);

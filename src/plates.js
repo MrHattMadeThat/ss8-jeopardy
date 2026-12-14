@@ -2,6 +2,8 @@
 // Where each one comes from: docs/PICTURES.md
 import belt from './img/hiawatha-belt.svg';
 import aboiteau from './img/aboiteau.svg';
+import globeLatitude from './img/globe-latitude.svg';
+import globeLongitude from './img/globe-longitude.svg';
 import island from './img/champlain-island.webp';
 import habitation from './img/champlain-habitation.webp';
 import jefferys from './img/jefferys-order.webp';
@@ -13,6 +15,8 @@ import ship from './img/ship.webp';
 export const PLATES = {
   'hiawatha-belt': belt,
   aboiteau,
+  'globe-latitude': globeLatitude,
+  'globe-longitude': globeLongitude,
   'champlain-island': island,
   'champlain-habitation': habitation,
   'jefferys-order': jefferys,

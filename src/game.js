@@ -1,12 +1,15 @@
-import { VALUES, CATEGORIES, FINAL_JEOPARDY } from './content.js';
+import { VALUES, CATEGORIES, GROUPS, FINALS, BOARD_SIZE, cluesFor } from './content.js';
 import { PLATES, VIGNETTES } from './plates.js';
 import { sfx, isMuted, setMuted } from './audio.js';
 import { toCsv, downloadCsv, localDateStamp } from './scores.js';
 
-// Bump the version when the questions change: a saved game points at squares by position.
+// Bump the version when clues move: a saved game remembers each clue by its place in the list.
 const SAVE_PREFIX = 'ss8-jeopardy-v3-';
 const OLD_SAVE_PREFIX = 'ss8-jeopardy-v2-';
+const SEEN_KEY = 'ss8-jeopardy-seen';
 const MAX_TEAMS = 10;
+const TERM_IDS = CATEGORIES.filter((c) => c.group === 'term').map((c) => c.id);
+const catById = (id) => CATEGORIES.find((c) => c.id === id);
 const TIMER_OPTIONS = [0, 15, 20, 30, 45];
 const LETTERS = ['A', 'B', 'C', 'D'];
 
@@ -36,12 +39,44 @@ function shuffleIndices(n) {
   return arr;
 }
 
+// Teams that steal share the points, rounded to the nearest 5 so scores stay easy to read.
+const shareOf = (value, winners) => Math.round(value / winners / 5) * 5;
+
+// Which clues this computer has already used, so the next game gets different ones.
+function readSeen() {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function pickFresh(key, options) {
+  const seen = readSeen()[key] || [];
+  const fresh = options.filter((i) => !seen.includes(i));
+  const pool = fresh.length ? fresh : options;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function markSeen(key, pick, total) {
+  const all = readSeen();
+  const seen = [...(all[key] || []).filter((i) => i !== pick), pick];
+  all[key] = seen.length >= total ? [pick] : seen; // all used: start over, but not with this one
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(all));
+  } catch {
+    // storage unavailable
+  }
+}
+
 export function mountJeopardy({ topbar, stage, scorebar }) {
   let setup = {
     mode: 'class', // 'class' | 'duel'
     teamCount: 4,
     seconds: 25,
     stealRule: 'classroom',
+    ddCount: 2,
+    cats: [...TERM_IDS],
     names: [],
   };
 
@@ -61,7 +96,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     try {
       const raw = JSON.parse(localStorage.getItem(saveKeyFor(mode)));
       if (raw && raw.mode === mode && Array.isArray(raw.teams) && raw.teams.length >= 2) {
-        return raw;
+        // Games saved before the board could be changed were always the six term categories.
+        raw.board ||= TERM_IDS.map((id) => ({ id, picks: VALUES.map(() => 0) }));
+        const clueExists = raw.board.every((b) => catById(b.id) && VALUES.every((_, r) => cluesFor(catById(b.id), r)[b.picks[r]]));
+        return clueExists ? raw : null;
       }
     } catch {
       // ignore corrupted save
@@ -87,6 +125,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       setup.seconds = TIMER_OPTIONS.includes(saved.seconds) ? saved.seconds : 20;
       setup.stealRule = saved.stealRule || 'classroom';
       setup.names = saved.teams.map((t) => t.name);
+      setup.ddCount = saved.dd.length;
+      setup.cats = saved.board.map((b) => b.id);
     } else {
       setup.teamCount = mode === 'duel' ? 2 : Math.max(2, setup.teamCount || 4);
       setup.seconds = 20;
@@ -126,10 +166,19 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   const clueAt = (key) => {
     const [c, r] = key.split('-').map(Number);
-    return { c, r, cat: CATEGORIES[c], clue: CATEGORIES[c].clues[r], value: VALUES[r] };
+    const { id, picks } = state.board[c];
+    const cat = catById(id);
+    return { c, r, cat, clue: cluesFor(cat, r)[picks[r]], value: VALUES[r] };
   };
 
-  const totalSquares = () => CATEGORIES.length * VALUES.length;
+  const totalSquares = () => BOARD_SIZE * VALUES.length;
+  const finalQuestion = () => FINALS[state.fj?.question ?? 0];
+
+  // Class games: once the first team misses, every other team writes an answer.
+  const isWrittenSteal = () => {
+    const o = state.open;
+    return !!o && state.mode === 'class' && !o.dd && !o.revealed && o.tried.length > 0;
+  };
   const allUsed = () => Object.keys(state.used || {}).length >= totalSquares();
 
   function defaultTeamForOpenClue() {
@@ -137,14 +186,16 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     if (!o) return null;
     if (o.dd) return o.dd.team;
     if (state.mode === 'duel') return o.buzzed;
-    if (!o.tried.includes(state.control)) return state.control;
-    const next = state.teams.findIndex((_, i) => !o.tried.includes(i));
-    return next >= 0 ? next : null;
+    return o.tried.length ? null : state.control;
   }
 
-  function startNewGame({ mode, names, seconds, stealRule }) {
-    const cats = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, 2);
-    const dd = cats.map((c) => keyOf(c, 1 + Math.floor(Math.random() * 4)));
+  function startNewGame({ mode, names, seconds, stealRule, ddCount, cats }) {
+    const board = CATEGORIES.filter((cat) => cats.includes(cat.id)).map((cat) => ({
+      id: cat.id,
+      picks: VALUES.map((_, r) => pickFresh(`${cat.id}-${r}`, cluesFor(cat, r).map((_, i) => i))),
+    }));
+    // At most one Daily Double in a category, and never on a 100.
+    const dd = shuffleIndices(BOARD_SIZE).slice(0, ddCount).map((c) => keyOf(c, 1 + Math.floor(Math.random() * 4)));
     state = {
       screen: 'board',
       mode,
@@ -153,6 +204,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       stealRule,
       teams: names.map((name) => ({ name, score: 0 })),
       control: 0,
+      board,
       used: {},
       dd,
       open: null,
@@ -252,6 +304,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     editingScores = false;
     menuOpen = false;
     pushUndo();
+    const { c, r, cat } = clueAt(key);
+    markSeen(`${cat.id}-${r}`, state.board[c].picks[r], cluesFor(cat, r).length);
     const isDD = state.dd.includes(key);
     const isDuel = state.mode === 'duel';
     state.screen = 'clue';
@@ -340,7 +394,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   function judgeSelected(isRight) {
     const o = state.open;
-    if (!o || o.revealed) return;
+    if (!o || o.revealed || isWrittenSteal()) return;
     const i = o.dd ? o.dd.team : selectedTeam;
     if (i == null || o.tried.includes(i)) return;
     scoreAttempt(i, isRight);
@@ -399,6 +453,49 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     render();
   }
 
+  function showStealAnswer() {
+    if (!isWrittenSteal() || state.open.judging) return;
+    pushUndo();
+    stopTimer();
+    state.open.judging = true;
+    state.open.stealRight = [];
+    saveState();
+    render();
+  }
+
+  function toggleStealRight(i) {
+    const o = state.open;
+    if (!o?.judging || o.revealed || o.tried.includes(i)) return;
+    o.stealRight = o.stealRight.includes(i) ? o.stealRight.filter((t) => t !== i) : [...o.stealRight, i];
+    saveState();
+    render();
+  }
+
+  function awardSteal() {
+    const o = state.open;
+    if (!o?.judging || o.revealed) return;
+    pushUndo();
+    const right = [...o.stealRight].sort((a, b) => a - b);
+    const each = right.length ? shareOf(clueAt(o.key).value, right.length) : 0;
+    const at = new Date().toISOString();
+    state.teams.forEach((t, i) => {
+      if (o.tried.includes(i)) return;
+      const won = right.includes(i);
+      if (won) t.score += each;
+      state.log.push({ key: o.key, team: i, result: won ? 'Steal right' : 'Steal wrong', points: won ? each : 0, at });
+    });
+    // The next pick goes to the team that stole it, or to the lowest score if several did.
+    if (right.length) state.control = right.reduce((low, i) => (state.teams[i].score < state.teams[low].score ? i : low));
+    state.used[o.key] = { by: right.length === 1 ? right[0] : null, shared: right, how: right.length ? 'Steal' : 'Nobody' };
+    o.last = { shared: right, points: each };
+    o.judging = false;
+    o.revealed = true;
+    if (right.length) sfx.correct();
+    else sfx.wrong();
+    saveState();
+    render();
+  }
+
   function revealAnswer() {
     if (!state.open) return;
     pushUndo();
@@ -446,8 +543,13 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     pushUndo();
     state.screen = 'final';
     state.open = null;
+    // Match the question to the board: the group with the most categories on it.
+    const count = (group) => state.board.filter((b) => catById(b.id).group === group).length;
+    const most = Math.max(...GROUPS.map((g) => count(g.id)));
+    const options = FINALS.map((_, i) => i).filter((i) => count(FINALS[i].group) === most);
     state.fj = {
       phase: 'wager',
+      question: pickFresh('final', options),
       wagers: state.teams.map(() => 0),
       judged: state.teams.map(() => null),
     };
@@ -510,7 +612,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const rows = state.log.map((e) => {
       const tName = e.team == null ? '' : state.teams[e.team].name;
       if (!e.key) return ['', '', '', '', tName, e.result, e.points];
-      if (e.key === 'FINAL') return [FINAL_JEOPARDY.category, 'Final', FINAL_JEOPARDY.clue, FINAL_JEOPARDY.answer, tName, e.result, e.points];
+      if (e.key === 'FINAL') return [finalQuestion().category, 'Final', finalQuestion().clue, finalQuestion().answer, tName, e.result, e.points];
       const { cat, clue, value } = clueAt(e.key);
       return [cat.name, value, clue.clue, clue.answer, tName, e.result, e.points];
     });
@@ -667,7 +769,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     modeBar.append(classOpt, duelOpt);
     panel.append(modeBar);
 
-    const body = panel;
+    const cols = el('div', 'setup-cols');
+    const body = el('div', 'setup-col');
     const isDuel = setup.mode === 'duel';
 
     // Resume saved game if present
@@ -689,7 +792,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           render();
         })
       );
-      body.append(banner);
+      panel.append(banner);
     }
 
     // Roster header + team count stepper
@@ -764,13 +867,30 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     }
     rGroup.append(rSeg);
 
-    opts.append(tGroup, rGroup);
+    const dGroup = el('div', 'opt-group');
+    dGroup.append(el('span', 'section-label', 'Daily Doubles'));
+    const dSeg = el('div', 'seg');
+    for (let n = 0; n <= BOARD_SIZE; n++) {
+      const b = el('button', null, n ? String(n) : 'None');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(setup.ddCount === n));
+      b.onclick = () => { setup.ddCount = n; render(); };
+      dSeg.append(b);
+    }
+    dGroup.append(dSeg);
+
+    opts.append(tGroup, dGroup, rGroup);
     body.append(opts);
+    cols.append(body, buildCategoryPicker());
+    panel.append(cols);
 
     // Footer: compact key hint + Start button
     const foot = el('div', 'setup-footer');
     const hint = el('div', 'key-hint');
-    if (isDuel) {
+    const missing = BOARD_SIZE - setup.cats.length;
+    if (missing) {
+      hint.append(`Pick ${missing} more ${missing === 1 ? 'category' : 'categories'} to start.`);
+    } else if (isDuel) {
       hint.append(
         'Buzz: ',
         el('span', 'key-cap', 'A'),
@@ -782,7 +902,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         el('span', 'key-cap', '4')
       );
     } else {
-      hint.append('Two Daily Doubles are hidden on the board.');
+      hint.append('To steal, every other team writes an answer. The teams that are right share the points.');
     }
 
     const startBtn = btn('Start', 'gold lg', () => {
@@ -795,14 +915,57 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         names,
         seconds: setup.seconds,
         stealRule: setup.stealRule,
+        ddCount: setup.ddCount,
+        cats: setup.cats,
       });
     });
+    startBtn.disabled = missing > 0;
 
     foot.append(hint, startBtn);
-    body.append(foot);
+    panel.append(foot);
 
     wrap.append(sheet, el('p', 'plate-credit', 'St. Croix Island, drawn by Samuel de Champlain, printed 1613'));
     stage.append(wrap);
+  }
+
+  function buildCategoryPicker() {
+    const col = el('div', 'setup-col');
+    const full = setup.cats.length >= BOARD_SIZE;
+    const choose = (ids) => { setup.cats = ids; render(); };
+
+    const head = el('div', 'section-head');
+    const quick = el('div', 'cat-quick');
+    quick.append(
+      btn('This term', 'quiet', () => choose([...TERM_IDS])),
+      btn('Surprise me', 'quiet', () => choose(GROUPS.flatMap((g) => {
+        const ids = CATEGORIES.filter((c) => c.group === g.id).map((c) => c.id);
+        return shuffleIndices(ids.length).slice(0, BOARD_SIZE / GROUPS.length).map((i) => ids[i]);
+      }))),
+      btn('Clear', 'quiet', () => choose([]))
+    );
+    head.append(el('span', 'section-label', `Categories (${setup.cats.length} of ${BOARD_SIZE})`), quick);
+    col.append(head);
+
+    for (const group of GROUPS) {
+      const box = el('div', 'cat-group');
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', group.name);
+      box.append(el('span', 'cat-group-name', group.name));
+      const list = el('div', 'cat-list');
+      for (const cat of CATEGORIES.filter((c) => c.group === group.id)) {
+        const on = setup.cats.includes(cat.id);
+        const b = el('button', 'cat-pick', cat.name);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(on));
+        b.disabled = full && !on;
+        b.onclick = () => choose(on ? setup.cats.filter((id) => id !== cat.id) : [...setup.cats, cat.id]);
+        list.append(b);
+      }
+      box.append(list);
+      col.append(box);
+    }
+
+    return col;
   }
 
   function captureTypedNames() {
@@ -813,11 +976,12 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   function renderBoard() {
     const { sheet: frame, inner: grid } = makeSheet('board-frame', 'div');
     grid.classList.add('board-grid');
-    for (const cat of CATEGORIES) {
+    const cats = state.board.map((b) => catById(b.id));
+    for (const cat of cats) {
       grid.append(el('div', 'cat-cell', cat.name));
     }
     VALUES.forEach((val, r) => {
-      CATEGORIES.forEach((cat, c) => {
+      cats.forEach((cat, c) => {
         const key = keyOf(c, r);
         const used = state.used[key];
         const tile = el('button', 'board-tile', used ? '' : String(val));
@@ -826,6 +990,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         tile.setAttribute('aria-label', used ? `${cat.name} ${val} played` : `${cat.name} for ${val}`);
         if (used) {
           if (used.by != null) tile.append(el('span', 'tile-winner', state.teams[used.by].name));
+          else if (used.shared?.length === 2) tile.append(el('span', 'tile-winner', used.shared.map((i) => state.teams[i].name).join(' + ')));
+          else if (used.shared?.length) tile.append(el('span', 'tile-winner', `${used.shared.length} teams`));
         } else {
           tile.onclick = () => openClue(key);
         }
@@ -839,6 +1005,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const o = state.open;
     const { cat, clue, value } = clueAt(o.key);
     const isDuel = state.mode === 'duel';
+    const stealing = isWrittenSteal();
+    const answerShown = o.revealed || (stealing && o.judging);
     const { sheet, inner: card } = makeSheet('clue-card');
 
     const head = el('header', 'clue-head');
@@ -914,8 +1082,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
     // Active Clue Body
     const plateSrc = clue.image && PLATES[clue.image.src];
-    const choicesShown = !o.revealed && (isDuel ? o.buzzed != null || !!o.dd : o.hintsShown);
-    const bodyWrap = el('div', 'clue-body' + (plateSrc ? ' has-plate' : '') + (o.revealed || choicesShown ? ' small' : ''));
+    const choicesShown = !answerShown && (isDuel ? o.buzzed != null || !!o.dd : o.hintsShown);
+    const bodyWrap = el('div', 'clue-body' + (plateSrc ? ' has-plate' : '') + (answerShown || choicesShown ? ' small' : ''));
     let body = bodyWrap;
     if (plateSrc) {
       const fig = el('figure', 'plate');
@@ -947,14 +1115,23 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       } else {
         body.append(buildChoiceGrid(clue, o, true));
       }
-    } else if (!isDuel && !o.revealed && o.hintsShown) {
+    } else if (!isDuel && choicesShown) {
       body.append(buildChoiceGrid(clue, o, false));
     }
 
-    if (o.revealed) {
+    if (answerShown) {
       body.append(buildAnswer(clue));
 
-      if (o.last) {
+      if (o.revealed && o.last?.shared) {
+        const names = o.last.shared.map((i) => state.teams[i].name);
+        const msg = names.length === 0
+          ? 'Nobody stole it'
+          : names.length === 1
+            ? `${names[0]} steals ${fmtPts(o.last.points)}`
+            : `${names.slice(0, -1).join(', ')} and ${names.at(-1)} get ${fmtPts(o.last.points)} each`;
+        body.append(el('p', 'result-note ' + (names.length ? 'win' : 'miss'), msg));
+        body.append(el('p', 'next-pick', `${state.teams[state.control].name} picks next`));
+      } else if (o.revealed && o.last) {
         const tName = state.teams[o.last.team].name;
         const msg = o.last.right
           ? `${tName} wins ${fmtPts(o.last.points)}`
@@ -967,8 +1144,24 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
     card.append(bodyWrap);
 
+    if (stealing && o.judging) {
+      bodyWrap.classList.add('judging');
+      const row = el('div', 'steal-row');
+      row.style.setProperty('--across', Math.min(5, state.teams.length - o.tried.length));
+      state.teams.forEach((t, i) => {
+        if (o.tried.includes(i)) return;
+        const on = o.stealRight.includes(i);
+        const b = el('button', 'steal-team', `${on ? '✓ ' : ''}${t.name}`);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(on));
+        b.onclick = () => toggleStealRight(i);
+        row.append(b);
+      });
+      card.append(row);
+    }
+
     // Timer (the map's scale bar)
-    const showTimer = state.seconds && !o.revealed && (!isDuel || o.buzzed != null || o.dd);
+    const showTimer = state.seconds && !answerShown && (!isDuel || o.buzzed != null || o.dd);
     if (showTimer) {
       const tRow = el('div', 'timer-row');
       const track = el('div', 'timer-track');
@@ -1005,16 +1198,27 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         status.append(el('b', null, state.teams[o.buzzed].name));
       }
       foot.append(status);
+    } else if (stealing && o.judging) {
+      const n = o.stealRight.length;
+      foot.append(el('div', 'clue-status', 'Tap every team that wrote the right answer.'));
+      const each = n ? fmtPts(shareOf(value, n)) : '';
+      actions.append(btn(n === 0 ? 'Nobody got it' : n === 1 ? `Give them ${each}` : `Give them ${each} each`, n ? 'good lg' : 'gold lg', awardSteal));
+    } else if (stealing) {
+      const status = el('div', 'clue-status');
+      status.append(el('b', null, 'Steal!'), ' Every other team, write down your answer.');
+      foot.append(status);
+      actions.append(
+        btn('Show the answer', 'gold lg', showStealAnswer),
+        btn(o.hintsShown ? 'Hide choices' : 'Show choices', 'quiet', () => { o.hintsShown = !o.hintsShown; render(); })
+      );
     } else {
       const activeIdx = o.dd ? o.dd.team : selectedTeam;
       const activeName = activeIdx != null ? state.teams[activeIdx].name : '—';
-      const isSteal = !o.dd && o.tried.length > 0;
       const gain = o.dd ? 2 * o.dd.bet : value;
-      const lose = o.dd ? o.dd.bet : (state.stealRule === 'classic' || isSteal ? value : 0);
+      const lose = o.dd ? o.dd.bet : (state.stealRule === 'classic' ? value : 0);
 
       const status = el('div', 'clue-status');
-      status.append(el('b', null, activeName));
-      status.append(isSteal ? el('span', 'steal-tag', 'can steal') : ' to answer');
+      status.append(el('b', null, activeName), ' to answer');
       foot.append(status);
 
       const yes = btn(`✓ Right, +${fmtPts(gain)}`, 'good lg', () => judgeSelected(true));
@@ -1030,9 +1234,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           btn(o.hintsShown ? 'Hide choices' : 'Show choices', 'quiet', () => { o.hintsShown = !o.hintsShown; render(); }),
           btn('Show answer', 'quiet', revealAnswer)
         );
-        if (o.tried.length === 0) {
-          actions.append(btn('Put it back', 'quiet', cancelClue));
-        }
+        actions.append(btn('Put it back', 'quiet', cancelClue));
       }
     }
 
@@ -1074,14 +1276,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const head = el('header', 'clue-head');
     head.append(
       el('span', 'clue-cat', 'Final Jeopardy'),
-      el('span', 'clue-val', fj.phase === 'wager' ? 'Place your bets' : FINAL_JEOPARDY.category)
+      el('span', 'clue-val', fj.phase === 'wager' ? 'Place your bets' : finalQuestion().category)
     );
     card.append(head);
 
     const body = el('div', 'clue-body');
 
     if (fj.phase === 'wager') {
-      body.append(vignette('ship'), el('p', 'dd-banner', FINAL_JEOPARDY.category));
+      body.append(vignette('ship'), el('p', 'dd-banner', finalQuestion().category));
       const grid = el('div', 'fj-grid');
       state.teams.forEach((t, i) => {
         const maxW = Math.max(t.score, 500);
@@ -1109,9 +1311,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       body.append(grid);
     } else {
       if (fj.phase === 'answer') body.classList.add('small');
-      body.append(el('p', 'clue-text', FINAL_JEOPARDY.clue));
+      body.append(el('p', 'clue-text', finalQuestion().clue));
       if (fj.phase === 'answer') {
-        body.append(buildAnswer(FINAL_JEOPARDY));
+        body.append(buildAnswer(finalQuestion()));
 
         const grid = el('div', 'fj-grid');
         state.teams.forEach((t, i) => {
@@ -1138,8 +1340,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     if (fj.phase === 'wager') {
       foot.append(
         btn('Back', 'quiet', () => { state.screen = 'board'; saveState(); render(); }),
+        btn('Change the topic', 'quiet', () => {
+          fj.question = ((fj.question ?? 0) + 1) % FINALS.length;
+          saveState();
+          render();
+        }),
         btn('Show the question', 'gold lg', () => {
           pushUndo();
+          markSeen('final', fj.question ?? 0, FINALS.length);
           fj.phase = 'clue';
           saveState();
           sfx.select();
@@ -1205,6 +1413,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
             names: state.teams.map((t) => t.name),
             seconds: state.seconds,
             stealRule: state.stealRule,
+            ddCount: state.dd.length,
+            cats: state.board.map((b) => b.id),
           });
         })
       );
@@ -1240,30 +1450,35 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const onClue = state.screen === 'clue' && state.open && !state.open.revealed && !(state.open.dd && state.open.dd.bet == null);
     const isDuel = state.mode === 'duel';
     const isDD = state.open?.dd != null;
+    const stealing = isWrittenSteal();
+    const judging = stealing && !!state.open.judging;
 
     state.teams.forEach((t, i) => {
       const tried = !!(state.open && state.open.tried.includes(i));
       const chip = el('div', 'team-chip');
 
       if (onBoard && i === state.control) chip.classList.add('control');
-      if (onClue && !tried) {
-        const isAnswering = isDD
+      const stealWon = judging && state.open.stealRight.includes(i);
+      const isAnswering = onClue && !tried && (stealing
+        ? !judging || stealWon
+        : isDD
           ? state.open.dd.team === i
           : isDuel
             ? state.open.buzzed === i
-            : selectedTeam === i;
-        if (isAnswering) chip.classList.add('answering');
-      }
+            : selectedTeam === i);
+      if (isAnswering) chip.classList.add('answering');
       if (tried) chip.classList.add('tried');
 
       const main = el('button', 'team-chip-btn');
       main.type = 'button';
 
       const canPickOnBoard = onBoard && !editingScores && !isDuel;
-      const canSelectOnClue = onClue && !isDuel && !isDD && !tried;
+      const canSelectOnClue = onClue && !isDuel && !isDD && !tried && !stealing;
 
       if (canPickOnBoard) {
         main.onclick = () => { pushUndo(); state.control = i; saveState(); render(); };
+      } else if (judging && !tried) {
+        main.onclick = () => toggleStealRight(i);
       } else if (canSelectOnClue) {
         main.onclick = () => { selectedTeam = i; render(); };
       } else {
@@ -1275,8 +1490,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
       if (tried) {
         main.append(el('span', 'team-tag', 'Tried'));
-      } else if (onClue && (isDD ? state.open.dd.team === i : isDuel ? state.open.buzzed === i : selectedTeam === i)) {
-        main.append(el('span', 'team-tag', 'Answering'));
+      } else if (isAnswering) {
+        main.append(el('span', 'team-tag', stealWon ? 'Right' : stealing ? 'Writing' : 'Answering'));
       } else if (onBoard && i === state.control) {
         main.append(el('span', 'team-tag', 'Picking'));
       }

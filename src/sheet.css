@@ -155,7 +155,7 @@ button:focus-visible, input:focus-visible {
   background: url('./img/map.webp') 50% 50% / cover no-repeat, var(--paper);
 }
 .setup-panel {
-  width: min(40rem, 100%);
+  width: min(74rem, 100%);
   max-height: 100%;
   overflow: hidden auto;
 }
@@ -227,9 +227,29 @@ button:focus-visible, input:focus-visible {
 }
 .roster-slot input::placeholder { font-weight: 400; font-style: italic; color: #7b6850; }
 
+/* Teams and rules on the left, categories on the right */
+.setup-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 44px; align-items: start; }
+.setup-col { display: flex; flex-direction: column; gap: 18px; }
+.cat-quick .g-btn { min-height: 2.5rem; padding: 2px 12px 0; }
+.cat-group { display: flex; flex-direction: column; gap: 6px; }
+.cat-group-name { font: italic 400 1.05rem/1.2 var(--caslon); color: var(--ink-soft); }
+.cat-list, .cat-quick { display: flex; flex-wrap: wrap; gap: 8px; }
+.cat-pick {
+  min-height: 2.625rem;
+  padding: 2px 13px 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: transparent;
+  font: 400 1rem/1 var(--caslon);
+  cursor: pointer;
+}
+.cat-pick:hover:not(:disabled) { background: var(--paper-shade); }
+.cat-pick[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.cat-pick:disabled { border-color: var(--rule); color: var(--ink-soft); cursor: default; }
+
 .options-row { display: flex; flex-direction: column; gap: 10px; }
 .opt-group { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.setup-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.setup-footer { position: sticky; bottom: 0; padding-top: 8px; background: var(--paper); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .key-hint { font-size: 0.98rem; line-height: 1.4; color: var(--ink-soft); }
 .key-cap, .buzzer-key kbd {
   display: inline-grid;
@@ -335,6 +355,7 @@ button:focus-visible, input:focus-visible {
 .team-score.neg { color: var(--red); }
 .team-tag { grid-area: tag; font: italic 400 0.95rem/1 var(--caslon); }
 .team-chip.control, .team-chip.answering { background: var(--ink); color: var(--paper); }
+.team-chip.answering + .team-chip.answering { border-left-color: var(--rule); }
 .team-chip.control .team-chip-btn:hover, .team-chip.answering .team-chip-btn:hover { background: none; }
 .team-chip.control .neg, .team-chip.answering .neg { color: #f0a48d; }
 .team-chip.tried { color: var(--ink-soft); background: var(--paper-shade); }
@@ -439,6 +460,28 @@ button:focus-visible, input:focus-visible {
 .steal-tag { margin-left: 8px; color: var(--red); font-style: italic; }
 .clue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
+/* Written steals: tap each team that was right */
+.steal-row { flex: none; display: grid; grid-template-columns: repeat(var(--across), minmax(0, 17rem)); justify-content: center; gap: 8px 12px; }
+.clue-body.judging { gap: clamp(8px, 1.6vh, 18px); }
+.clue-body.judging .answer-text { font-size: clamp(1.4rem, 2.5vw, 3rem); }
+.clue-body.judging .answer-note { margin-top: 6px; font-size: clamp(1rem, 1.3vw, 1.5rem); }
+.clue-body.judging .answer-source { display: none; }
+.steal-team {
+  min-height: 3.1rem;
+  padding: 4px 12px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  background: var(--paper);
+  font: 700 clamp(1.1rem, 1.45vw, 1.7rem)/1.2 var(--caslon);
+  cursor: pointer;
+}
+.steal-team:hover { background: var(--paper-deep); }
+.steal-team[aria-pressed='true'] { background: var(--green); border-color: var(--green); color: #fffaf0; }
+.next-pick { margin: -0.8em 0 0; font: italic 400 clamp(1.1rem, 1.4vw, 1.5rem)/1.2 var(--caslon); color: var(--ink-soft); }
+
 /* ======================== LAB BUZZERS ======================== */
 .buzzer-row { width: min(1040px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .buzzer-btn {
@@ -526,12 +569,18 @@ input::-webkit-inner-spin-button { display: none; }
 @media (max-width: 900px) {
   .title-stage, .end-stage { justify-content: center; }
   .brand-mode, .plate-credit { display: none; }
-  .choice-grid, .clue-body.has-plate { grid-template-columns: 1fr; }
+  .choice-grid, .clue-body.has-plate, .setup-cols { grid-template-columns: 1fr; }
   .clue-body.has-plate { overflow-y: auto; grid-template-rows: none; }
   .plate img { max-height: 34vh; }
 }
 @media (max-height: 800px) {
   .setup-panel .sheet-inner { padding: 14px 24px 16px; gap: 11px; }
+  .setup-col { gap: 10px; }
+  .cat-group { gap: 3px; }
+  .cat-list { gap: 5px 6px; }
+  .cat-pick { min-height: 2.3rem; padding: 2px 9px 0; }
+  .mode-opt { padding: 8px 10px 6px; }
+  .hero-sub { margin-top: 8px; }
   .hero-title { font-size: 3.2rem; }
   .cat-cell { min-height: 3.2rem; }
   .g-btn.lg { min-height: 3.125rem; }

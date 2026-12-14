@@ -1,23 +1,30 @@
 # Grade 8 Social Studies · Term Review Jeopardy
 
-A classroom and lab review game covering the full Grade 8 Social Studies term:
+A classroom and lab review game. A board is any six categories, picked on the title page from three groups:
 
-1. **Empowerment** (power, authority, the Charter)
-2. **Woven Words** (wampum, the Haudenosaunee, the Hiawatha Belt)
-3. **People of the Dawn** (the Wabanaki, canoes, choosing a chief)
-4. **The Island** (St. Croix Island and early Acadie)
-5. **The Upheaval** (dikes, staying neutral, 1755 and after)
-6. **Primary or Secondary?** (sources, and what they can tell us)
+- **This term** (from the class readings): Empowerment, Woven Words, People of the Dawn, The Island, The Upheaval,
+  Primary or Secondary?
+- **Canada and geography**: Provinces and Territories, Capital Cities, Land and Water, Maps and Globes, Around the
+  World, All About Canada
+- **Culture and fun**: Culture, Money and Trade, Close to Home, Invented by Canadians, What's for Supper?
 
-Clues are in `src/content.js`: one question each, 160 characters or fewer, reworded from the unit tests rather than
-copied. `note` is the teacher's line under the answer (what else to accept). `image` shows a picture with the clue.
+Clues are 160 characters or fewer and ask one thing. `note` is the teacher's line under the answer (what else to
+accept). `image` shows a picture with the clue.
+
+- `src/content.js`: the term clues, one for each square, reworded from the unit tests rather than copied.
+- `src/geography.js` and `src/culture.js`: at least four clues for each square. The game picks one that computer has
+  not used lately, so about four games go by before a clue comes back. To add one, add a line.
 
 The look is a printed sheet from Champlain's *Voyages* (1613): all the styling is in `src/sheet.css`. Where the
 pictures come from is in `docs/PICTURES.md`.
 
 ## Two Play Modes
 
-- **SMART Board (Whole Class):** 2–10 named groups, teacher-run open clues (with optional **Show choices** for 4 choices), unified bottom scorebar, **Put it back**, **Fix scores** (`−100`/`+100`), **Undo**, 2 hidden **Daily Doubles** (2× bet), **Final Jeopardy**, auto-save across reloads, and **CSV export**.
+- **SMART Board (Whole Class):** 2–10 named groups and open clues (with optional **Show choices**). If the first team
+  misses, every other team **writes down** an answer. The teacher shows the answer and taps each team that was right, and
+  they split the points (rounded to the nearest 5). A wrong steal costs nothing. If several teams steal, the one with the
+  lowest score picks next. Also **Put it back**, **Fix scores**, **Undo**, 0–6 hidden **Daily Doubles** (right wins
+  double the bet), **Final Jeopardy** matched to the board, auto-save and **CSV export**.
 - **Lab 1v1 (Two Students):** Two players on one computer using keyboard buzzers (`A` vs `L`, or click/tap) and auto-graded multiple choice (`1`–`4` or click/tap), with steals, Daily Doubles, source citations, and instant rematch.
 
 ## Development & GitHub Pages
@@ -25,7 +32,7 @@ pictures come from is in `docs/PICTURES.md`.
 ```bash
 npm install
 npm run dev      # local dev server on http://localhost:5660
-npm run check    # validates all 6 categories, 30 clues, choices, and Final Jeopardy
+npm run check    # validates every category, clue, choice and Final Jeopardy
 npm run build    # builds static site to dist/
 ```
 

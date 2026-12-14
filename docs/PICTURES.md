@@ -1,6 +1,6 @@
 # Where the pictures come from
 
-All are public domain, except the two drawings made for this game. The old pictures were taken from the Acadie
+All are public domain, except the drawings made for this game. The old pictures were taken from the Acadie
 project; `REPOS/acadie/docs/SOURCES.md` has the full notes.
 
 | File in `src/img/` | What it is | Source |
@@ -12,3 +12,4 @@ project; `REPOS/acadie/docs/SOURCES.md` has the full notes.
 | `winslow-journal` | John Winslow's journal, p. 94 | Nova Scotia Historical Society *Collections*, vol. 3 (1883) |
 | `hiawatha-belt.svg` | A drawing of the Hiawatha Belt | Drawn for this game |
 | `aboiteau.svg` | An aboiteau at low tide, flap open. The box is square and runs downhill to the sea. | Drawn for this game |
+| `globe-latitude.svg`, `globe-longitude.svg` | A globe with one set of lines in red | Drawn for this game by `scripts/draw-globes.mjs` |
