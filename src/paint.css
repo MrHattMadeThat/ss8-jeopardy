@@ -1,0 +1,147 @@
+/* Shared materials adapted from the Acadie visual system:
+   carved wood bevels, painted paper grain, warm parchment, deep pine, and burnished gold. */
+
+:root {
+  --frame-light: #cf9362;
+  --frame-wood: #925e3d;
+  --frame-shade: #61402c;
+  --frame-ink: #170f0c;
+  --frame-text: #fff3dc;
+  --frame-face: linear-gradient(165deg, #322b24, #1c1917 65%);
+  --frame-bevel: inset 1px 1px 0 #ffdfab44, inset -1px -1px 0 #0009,
+    0 0 0 1px var(--frame-ink), 1px 3px 0 var(--frame-ink);
+
+  --paint-paper: #f4ecd9;
+  --paint-ink: #252d27;
+  --paint-accent: #214e4c;
+  --paint-accent-light: #32655f;
+  --paint-gold: #efc079;
+  --paint-stripe: linear-gradient(90deg, #33586b 0 34%, #e9dab7 34% 68%, #a34f36 68%);
+  --paint-edge: polygon(.3% 1%, 24% .5%, 45% 1%, 74% 0, 99.6% .6%, 100% 41%, 99.5% 99%, 69% 99.6%, 43% 99%, .2% 100%, .5% 68%, 0 27%);
+  --paint-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='120'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.45 .72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23888' opacity='.12' filter='url(%23g)' d='M0 0h160v120H0z'/%3E%3C/svg%3E");
+
+  --bark: var(--paint-paper);
+  --bark-2: #e5dac1;
+  --bark-3: #cfc2a3;
+  --ink: var(--paint-ink);
+  --ink-2: #5d5446;
+  --pine: #203631;
+  --pine-deep: #142220;
+  --pine-mid: #1a2d29;
+  --accent: var(--paint-accent);
+  --accent-2: var(--paint-accent-light);
+  --accent-soft: #dce7dc;
+  --shell: #fff6df;
+  --gold: var(--paint-gold);
+  --good: #285d40;
+  --good-hover: #337551;
+  --good-bg: #e2efe2;
+  --bad: #8e3825;
+  --bad-hover: #ab4630;
+  --bad-bg: #f7e3da;
+  --plum: #4d345c;
+  --plum-hover: #624375;
+  --line: #c7b99a;
+
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --sans: 'Atkinson Hyperlegible', system-ui, sans-serif;
+}
+
+.paint-paper {
+  color: var(--paint-ink);
+  background: var(--paint-grain), linear-gradient(180deg, #fbf7ec, var(--paint-paper) 35%, #efe5cf);
+  border: 2px solid var(--frame-wood);
+  box-shadow: 0 0 0 1px var(--frame-ink), 4px 6px 0 #0c0907aa;
+}
+
+.paint-button,
+.paint-box {
+  background: var(--paint-grain), var(--frame-face);
+  border: 2px solid;
+  border-color: var(--frame-light) var(--frame-shade) var(--frame-shade) var(--frame-wood);
+  box-shadow: var(--frame-bevel);
+  color: var(--frame-text);
+}
+
+.paint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0.55em 1.15em;
+  font: 700 0.98rem/1.1 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.1s, transform 0.08s;
+}
+
+.paint-button:hover:not(:disabled) {
+  --frame-face: linear-gradient(160deg, #4a3b2d, #2d231d);
+}
+
+.paint-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.paint-button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.paint-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.paint-button.primary {
+  --frame-face: linear-gradient(165deg, #2d625e, #1b3d3b 70%);
+  --frame-light: #7db4ad;
+  --frame-wood: #3e706b;
+  --frame-shade: #152e2c;
+}
+.paint-button.primary:hover:not(:disabled) {
+  --frame-face: linear-gradient(165deg, #387772, #234c49 70%);
+}
+
+.paint-button.gold {
+  --frame-face: linear-gradient(165deg, #f3cb85, #c99441 75%);
+  --frame-light: #ffe7b8;
+  --frame-wood: #b07c2e;
+  --frame-shade: #6e4a14;
+  color: #1c140a;
+}
+.paint-button.gold:hover:not(:disabled) {
+  --frame-face: linear-gradient(165deg, #f8d89c, #d9a44f 75%);
+}
+
+.paint-button.good {
+  --frame-face: linear-gradient(165deg, #357652, #214e36 75%);
+  --frame-light: #7cc49b;
+  --frame-wood: #3a7a56;
+  --frame-shade: #163624;
+}
+.paint-button.good:hover:not(:disabled) {
+  --frame-face: linear-gradient(165deg, #408d63, #295f42 75%);
+}
+
+.paint-button.bad {
+  --frame-face: linear-gradient(165deg, #a84631, #782c1d 75%);
+  --frame-light: #e08d79;
+  --frame-wood: #9c402c;
+  --frame-shade: #521d12;
+}
+.paint-button.bad:hover:not(:disabled) {
+  --frame-face: linear-gradient(165deg, #bf523b, #8c3523 75%);
+}
+
+.paint-button.ghost {
+  background: transparent;
+  border-color: #ffffff30;
+  box-shadow: none;
+  color: #e4decb;
+}
+.paint-button.ghost:hover:not(:disabled) {
+  background: #ffffff12;
+  border-color: #ffffff55;
+}

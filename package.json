@@ -1,0 +1,20 @@
+{
+  "name": "ss8-jeopardy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Grade 8 Social Studies Term Review Jeopardy — SMART Board classroom mode and Lab 1v1 student mode.",
+  "scripts": {
+    "dev": "vite --port 5660 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5661 --strictPort",
+    "check": "node scripts/check-content.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/fraunces": "^5.3.0",
+    "@fontsource/atkinson-hyperlegible": "^5.3.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}
