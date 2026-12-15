@@ -74,7 +74,7 @@ function markSeen(key, pick, total) {
   }
 }
 
-export function mountJeopardy({ topbar, stage, scorebar }) {
+export function mountJeopardy({ topbar, stage, scorebar, world }) {
   let setup = {
     mode: 'class', // 'class' | 'duel'
     teamCount: 4,
@@ -96,6 +96,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   let opening = null; // the title screen's moving picture, while it is up
   let titleSeen = false; // the Kraken only takes the ship once a visit
   let playEntrance = false; // a surprise's animation runs once, not every time the page redraws
+  let busy = false; // a change of scene is under way, so nothing can be pressed
+  let shownScores = null; // what the team cards say now, so a new score can count up from it
+  let helmAt = null; // where the little ship was, so it can sail to the next team
 
   // ------------------------------------------------------------------ storage
 
@@ -164,7 +167,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   }
 
   function doUndo() {
-    if (!undoStack.length) return;
+    if (!undoStack.length || busy) return;
     stopTimer();
     menuOpen = false;
     state = JSON.parse(undoStack.pop());
@@ -252,6 +255,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       log: [],
     };
     undoStack = [];
+    shownScores = null;
     editingScores = false;
     menuOpen = false;
     ddDraft = null;
@@ -341,6 +345,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   // ------------------------------------------------------------------ actions
 
   function openClue(key) {
+    if (busy) return;
+    const tile = stage.querySelector(`[data-key="${key}"]`);
     editingScores = false;
     menuOpen = false;
     pushUndo();
@@ -376,16 +382,156 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     selectedTeam = isDuel ? (isDD ? state.control : null) : state.control;
     playEntrance = isDD || !!event;
     saveState();
-    if (isDD) sfx.dailyDouble();
-    else if (event) (sfx[event] || sfx.surprise)();
-    else sfx.select();
-    render();
-    if (ghost) {
-      // Let the ship go by before the clock starts.
-      setTimeout(() => {
-        if (state.open === o && !timer && !o.revealed && !o.tried.length) startTimer();
-      }, GHOST_MS);
-    } else if (!isDD && !isDuel && !o.intro) startTimer();
+    const enter = () => {
+      render();
+      if (ghost) {
+        sfx.ghost();
+        world.ghost(GHOST_MS / 1000);
+        // Let the ship go by before the clock starts.
+        setTimeout(() => {
+          if (state.open === o && !timer && !o.revealed && !o.tried.length) startTimer();
+        }, GHOST_MS);
+      } else if (!isDD && !isDuel && !o.intro) startTimer();
+    };
+    if (event === 'kraken') loseBoard(enter);
+    else if (isDD || o.intro) crackSeal(tile, () => { (isDD ? sfx.dailyDouble : sfx[event] || sfx.surprise)(); enter(); });
+    else flyOpen(tile, enter);
+  }
+
+  // ------------------------------------------------------------------ changes of scene
+  //
+  // Each one ends by running `next`, which draws the new screen while the old one is out of sight.
+
+  function hold(on) {
+    busy = on;
+    document.getElementById('app').inert = on;
+  }
+  // Runs `next` once, and lets go of the controls.
+  const landing = (next) => {
+    hold(true);
+    return () => { hold(false); next(); };
+  };
+
+  // A copy of a square that can leave the board.
+  function looseTile(tile) {
+    const box = tile.getBoundingClientRect();
+    const copy = el('div', `fly-tile ${tile.className.replace('board-tile', '')}`);
+    copy.append(el('span', 'fly-face', tile.textContent));
+    Object.assign(copy.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, fontSize: getComputedStyle(tile).fontSize });
+    document.body.append(copy);
+    tile.style.visibility = 'hidden';
+    return { copy, box };
+  }
+
+  // An ordinary square lifts off the board and opens out into the question, with a swell under it.
+  function flyOpen(tile, next) {
+    sfx.lift();
+    if (calmMotion() || !tile) { next(); return; }
+    const done = landing(next);
+    const { copy, box } = looseTile(tile);
+    const page = stage.querySelector('.board-frame').getBoundingClientRect();
+    const at = (b, more) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px`, ...more });
+    copy.firstChild.animate([{ opacity: 1, offset: 0.45 }, { opacity: 0, offset: 0.8 }, { opacity: 0 }], { duration: 520, fill: 'forwards' });
+    world.surge({ to: 0.34, up: 0.32, hold: 0, down: 0.4 });
+    copy.animate([
+      at(box, { rotate: '0deg', scale: 1, easing: 'cubic-bezier(0.2, 1.4, 0.5, 1)' }),
+      at(box, { rotate: '-4deg', scale: 1.18, offset: 0.32, easing: 'cubic-bezier(0.5, 0, 0.15, 1)' }),
+      at(page, { rotate: '0deg', scale: 1, backgroundColor: '#f4ebd6' }),
+    ], { duration: 520, fill: 'forwards' }).finished.then(() => {
+      done();
+      copy.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, fill: 'forwards' }).finished.then(() => copy.remove());
+    });
+  }
+
+  // A square with something behind it comes to the middle and turns over: there is wax on the back.
+  function crackSeal(tile, next) {
+    if (calmMotion() || !tile) { next(); return; }
+    const done = landing(next);
+    const { copy, box } = looseTile(tile);
+    const back = el('span', 'fly-face back');
+    for (const half of ['left', 'right']) {
+      const img = vignette('seal');
+      img.className = `seal-half ${half}`;
+      back.append(img);
+    }
+    copy.append(back);
+    sfx.dread();
+    const dx = innerWidth / 2 - box.left - box.width / 2;
+    const dy = innerHeight * 0.44 - box.top - box.height / 2;
+    const big = Math.min(2.5, (innerHeight * 0.42) / box.height);
+    const to = `translate(${dx}px, ${dy}px) scale(${big})`;
+    copy.animate([
+      { transform: 'translate(0, 0) scale(1) rotateY(0deg)', easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+      { transform: `${to} rotateY(180deg)` },
+    ], { duration: 620, fill: 'forwards' }).finished.then(() => {
+      const shake = [0, -3, 4, -5, 5, -6, 6, 0].map((a, i) => ({ transform: `${to} rotateY(180deg) rotate(${a}deg) translateX(${i % 2 ? 2 : -2}px)` }));
+      return copy.animate(shake, { duration: 420, fill: 'forwards' }).finished;
+    }).then(() => {
+      sfx.crack();
+      copy.classList.add('cracked');
+      world.surge({ to: 1, up: 0.4, peak: () => { copy.remove(); done(); } });
+    });
+  }
+
+  // The Kraken takes the whole board under.
+  function loseBoard(next) {
+    sfx.dread();
+    if (calmMotion()) { next(); return; }
+    const done = landing(next);
+    const board = stage.firstElementChild;
+    world.show({ name: 'board', storm: true });
+    setTimeout(() => sfx.kraken(), 260);
+    board.animate([0, 2, -2, 3, -3, 3, 0].map((x) => ({ transform: `translate(${x}px, ${Math.abs(x)}px)` })), { duration: 900 });
+    world.grab({
+      jolt: () => board.animate([{ transform: 'none' }, { transform: 'translateY(16px) rotate(-1.4deg) scale(0.985)' }, { transform: 'translateY(4px) rotate(1deg) scale(0.985)' }, { transform: 'translateY(-8px) rotate(-0.4deg) scale(0.985)' }], { duration: 500, fill: 'forwards' }),
+      pull: () => board.animate([{ transform: 'translateY(-8px) rotate(-0.4deg) scale(0.985)' }, { transform: 'translateY(115vh) rotate(4deg) scale(0.985)' }], { duration: 540, easing: 'cubic-bezier(0.6, 0, 0.9, 0.5)', fill: 'forwards' }),
+      peak: done,
+    });
+  }
+
+  // Sheets of sea roll right over the window, and the next screen is there when they have passed.
+  function wipeTo(next) {
+    if (calmMotion()) { next(); return; }
+    if (busy) return;
+    sfx.wave();
+    world.surge({ to: 1, peak: landing(next) });
+  }
+
+  // The question goes under, and the board drops back into its place.
+  function sinkTo(next) {
+    const page = stage.firstElementChild;
+    sfx.wave();
+    if (calmMotion() || !page) { next(); return; }
+    const done = landing(next);
+    world.surge({ to: 0.46, up: 0.26, hold: 0, down: 0.5, peak: () => {
+      done();
+      stage.querySelector('.board-frame')?.animate([{ transform: 'translateY(-105vh) rotate(-1deg)' }, { transform: 'translateY(1.6vh) rotate(0.3deg)', offset: 0.7 }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(0.25, 0.7, 0.4, 1)' });
+    } });
+    page.animate([{ transform: 'none' }, { transform: 'translateY(-1.5vh) rotate(-0.4deg)', offset: 0.25 }, { transform: 'translateY(110vh) rotate(2.5deg)' }], { duration: 430, easing: 'cubic-bezier(0.5, 0, 0.8, 0.6)', fill: 'forwards' });
+  }
+
+  // The square that was just played tips off the board and into the sea.
+  function dropTile(key, text) {
+    const tile = stage.querySelector(`[data-key="${key}"]`);
+    if (!tile || calmMotion()) return;
+    const box = tile.getBoundingClientRect();
+    const copy = el('div', `fly-tile depth-${key.split('-')[1]}`);
+    copy.append(el('span', 'fly-face', text));
+    Object.assign(copy.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, fontSize: getComputedStyle(tile).fontSize });
+    document.body.append(copy);
+    const sea = innerHeight * 0.86;
+    const fall = sea - box.top;
+    const lean = Number(key[0]) % 2 ? 1 : -1;
+    const ms = 360 + fall * 0.42;
+    copy.animate([
+      { transform: 'none', easing: 'ease-out' },
+      { transform: `rotate(${lean * 9}deg) translateY(4px)`, offset: 0.34, easing: 'cubic-bezier(0.55, 0, 0.9, 0.55)' },
+      { transform: `translate(${lean * 34}px, ${fall}px) rotate(${lean * 48}deg) scale(0.8)` },
+    ], { duration: ms, delay: 420, fill: 'both' }).finished.then(() => {
+      copy.remove();
+      sfx.plop();
+      world.splash(box.left + box.width / 2 + lean * 34, sea, 0.9);
+    });
   }
 
   // ------------------------------------------------------------------ surprises
@@ -421,9 +567,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     if (o.event === 'kraken') o.everyone = true;
     selectedTeam = defaultTeamForOpenClue();
     saveState();
-    sfx.select();
-    render();
-    startTimer();
+    wipeTo(() => { render(); startTimer(); });
   }
 
   function dealDare() {
@@ -439,6 +583,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     dealDare();
     saveState();
     sfx.select();
+    world.surge({ to: 0.3 });
     render();
   }
 
@@ -447,8 +592,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     state.open.intro = false;
     state.open.event = null;
     saveState();
-    render();
-    startTimer();
+    wipeTo(() => { render(); startTimer(); });
   }
 
   function finishDare(did) {
@@ -499,6 +643,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       sfx.surprise();
     }
     saveState();
+    world.surge({ to: 0.3 });
     render();
   }
 
@@ -534,7 +679,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   function cancelClue() {
     const o = state.open;
-    if (!o || o.tried.length || o.revealed || o.event) return;
+    if (!o || busy || o.tried.length || o.revealed || o.event) return;
     stopTimer();
     pushUndo();
     state.open = null;
@@ -542,7 +687,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     ddDraft = null;
     selectedTeam = null;
     saveState();
-    render();
+    sinkTo(render);
   }
 
   function placeDailyDoubleBet(betAmount) {
@@ -556,9 +701,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     selectedTeam = teamIdx;
     ddDraft = null;
     saveState();
-    sfx.select();
-    render();
-    startTimer();
+    wipeTo(() => { render(); startTimer(); });
   }
 
   function duelBuzz(playerIdx) {
@@ -719,16 +862,19 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   }
 
   function returnToBoard() {
+    if (busy) return;
     stopTimer();
-    if (state.open && !state.used[state.open.key]) {
+    const { key, worth: was } = state.open;
+    if (!state.used[key]) {
       pushUndo();
-      state.used[state.open.key] = { by: null, how: 'Nobody' };
+      state.used[key] = { by: null, how: 'Nobody' };
     }
     state.open = null;
     state.screen = allUsed() ? 'end' : 'board';
     selectedTeam = null;
     saveState();
-    render();
+    if (state.screen === 'end') wipeTo(() => { render(); sfx.fanfare(); });
+    else sinkTo(() => { render(); dropTile(key, String(was)); });
   }
 
   function adjustScore(teamIdx, delta) {
@@ -763,8 +909,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       judged: state.teams.map(() => null),
     };
     saveState();
-    sfx.dailyDouble();
-    render();
+    playEntrance = true;
+    wipeTo(() => { render(); sfx.dailyDouble(); });
   }
 
   function judgeFinalTeam(i, isRight) {
@@ -797,8 +943,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     state.screen = 'end';
     state.open = null;
     saveState();
-    sfx.correct();
-    render();
+    wipeTo(() => { render(); sfx.fanfare(); });
   }
 
   function exportCsv() {
@@ -844,6 +989,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     stage.replaceChildren();
     opening?.stop();
     opening = null;
+    const view = scenery();
+    if (view) world.show(view);
+    else world.hide();
     if (state.screen === 'title') renderTitle();
     else if (state.screen === 'setup') renderSetup();
     else if (state.screen === 'board') renderBoard();
@@ -851,6 +999,36 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     else if (state.screen === 'final') renderFinalJeopardy();
     else if (state.screen === 'end') renderEnd();
     renderScorebar();
+    playEntrance = false;
+    const title = stage.querySelector('.scene-title');
+    if (title) {
+      // The scene gets whatever room the page leaves above it.
+      const page = title.closest('.scene-page');
+      world.room(page.getBoundingClientRect().top + title.offsetTop + title.offsetHeight * 0.45);
+    }
+  }
+
+  // Which scenery goes behind this screen (world.js). The title screen brings its own.
+  function scenery() {
+    const o = state.open;
+    if (state.screen === 'title') return null;
+    if (state.screen === 'setup') return { name: 'setup' };
+    if (state.screen === 'end') return { name: 'home' };
+    if (state.screen === 'final' && state.fj.phase === 'wager') return { name: 'voyage' };
+    if (state.screen === 'clue' && o.dd && o.dd.bet == null) return { name: 'gamble', key: o.key };
+    if (state.screen === 'clue' && (o.intro || o.dare != null || o.bottle)) return { name: o.event, key: o.key, worth: o.worth };
+    return { name: 'board', loose: !!state.kraken || state.screen === 'final', pirates: o?.event === 'pirates' };
+  }
+
+  // The page under a scene: a name cut out of paper, and a card that comes up out of the sea.
+  function makeScene(name, cls = '') {
+    const page = el('div', `scene-page ${cls}${playEntrance ? ' enter' : ''}`);
+    const title = el('h2', 'scene-title');
+    title.append(el('span', null, name));
+    const card = el('section', 'scene-card');
+    page.append(title, card);
+    stage.append(page);
+    return card;
   }
 
   // A printed sheet: degree border outside, ruled page inside.
@@ -934,7 +1112,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           if (confirm('End the game and show final standings?')) finishGame();
           else renderTopbar();
         }),
-        btn('Title page', '', goToTitle)
+        btn('Title page', '', () => wipeTo(goToTitle))
       );
 
       wrap.append(mBtn, pop);
@@ -946,21 +1124,12 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   // ------------------------------------------------------------------ title screen
 
-  // A sheet of sea rolls up over the window, and the next screen is there when it has passed.
-  function wipeTo(next) {
-    if (calmMotion()) { next(); return; }
-    if (document.querySelector('.wave-wipe')) return;
-    const wave = el('div', 'wave-wipe');
-    document.body.append(wave);
-    sfx.wave();
-    setTimeout(next, 520);
-    setTimeout(() => wave.remove(), 1150);
-  }
-
   function goToTitle() {
     stopTimer();
     menuOpen = false;
     undoStack = [];
+    shownScores = null;
+    helmAt = null;
     state = { screen: 'title' };
     render();
   }
@@ -1344,6 +1513,8 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     for (const cat of cats) {
       grid.append(el('div', 'cat-cell', cat.name));
     }
+    // Every redraw picks the swell up where it was
+    frame.style.setProperty('--since', `${-(performance.now() / 1000) % 11}s`);
     VALUES.forEach((val, r) => {
       cats.forEach((cat, c) => {
         const key = keyOf(c, r);
@@ -1351,8 +1522,11 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
         const held = !used && state.kraken?.key === key;
         const haunted = !used && state.values[key] != null;
         const now = worth(key);
-        const tile = el('button', 'board-tile' + (held ? ' held' : '') + (haunted ? ' haunted' : ''), used ? '' : String(now));
+        const tile = el('button', `board-tile depth-${r}` + (held ? ' held' : '') + (haunted ? ' haunted' : ''), used ? '' : String(now));
         tile.type = 'button';
+        tile.dataset.key = key;
+        tile.style.setProperty('--col', c);
+        tile.style.setProperty('--row', r);
         tile.disabled = !!used;
         tile.setAttribute('aria-label', used ? `${cat.name} ${val} played` : `${cat.name} for ${now}${held ? ', held by the Kraken' : ''}`);
         if (used) {
@@ -1368,21 +1542,6 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       });
     });
     stage.append(frame);
-  }
-
-  // The picture for a surprise. The first time it shows, a wax seal cracks open over it.
-  function entrance(name) {
-    const box = el('div', 'entrance');
-    box.append(vignette(name));
-    if (playEntrance) {
-      for (const half of ['left', 'right']) {
-        const img = vignette('seal');
-        img.className = `seal-half ${half}`;
-        box.append(img);
-      }
-      playEntrance = false;
-    }
-    return box;
   }
 
   function teamRow(teams, label, onPick) {
@@ -1412,18 +1571,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
   // The Kraken and the pirates say hello, then the question follows. The dare and the bottle take its place.
   function renderSurprise() {
     const o = state.open;
-    const { cat } = clueAt(o.key);
     const me = state.teams[state.control].name;
     const everyone = state.teams.map((_, i) => i);
-    const { sheet, inner: card } = makeSheet('clue-card surprise' + (o.intro ? '' : ' opened') + (state.teams.length > 5 ? ' many' : ''));
-    const head = el('header', 'clue-head');
-    head.append(el('span', 'clue-cat', cat.name), el('span', 'clue-val', fmtPts(o.worth)));
+    const card = makeScene(SURPRISES[o.event].name, state.teams.length > 5 ? 'many' : '');
     const body = el('div', 'clue-body');
     const foot = el('footer', 'clue-foot');
     const status = el('div', 'clue-status');
     const actions = el('div', 'clue-actions');
     let row = null;
-    body.append(entrance(o.event), el('p', 'dd-banner', SURPRISES[o.event].name));
     const say = (text) => body.append(el('p', 'dd-note', text));
 
     if (o.event === 'kraken') {
@@ -1473,14 +1628,14 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       actions.append(back);
       setTimeout(() => back.focus(), 0);
     }
-    card.append(head, body);
+    card.append(body);
     if (row) card.append(row);
-    foot.append(status, actions);
-    card.append(foot);
-    stage.append(sheet);
+    if (status.childNodes.length) foot.append(status);
+    foot.append(actions);
+    if (foot.textContent) card.append(foot);
   }
 
-  // The Ghost Ship sails over the question: the words go wavy and one value turns into the other.
+  // The Ghost Ship sails over the question (world.js draws it): the words go wavy and one value turns into the other.
   function playGhost(card, textEl, valEl, ghost) {
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -1488,9 +1643,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     svg.innerHTML = '<filter id="ghost-waves" x="-20%" y="-40%" width="140%" height="180%"><feTurbulence type="turbulence" baseFrequency="0.006 0.022" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>';
     const noise = svg.querySelector('feTurbulence');
     const push = svg.querySelector('feDisplacementMap');
-    const ship = vignette('ship');
-    ship.className = 'ghost-ship';
-    card.append(svg, ship);
+    card.append(svg);
     textEl.style.filter = valEl.style.filter = 'url(#ghost-waves)';
     const start = performance.now();
     const tick = (now) => {
@@ -1503,11 +1656,69 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       else {
         textEl.style.filter = valEl.style.filter = '';
         svg.remove();
-        ship.remove();
       }
     };
     valEl.textContent = fmtPts(ghost.from);
     requestAnimationFrame(tick);
+  }
+
+  function renderGamble() {
+    const o = state.open;
+    ddDraft ||= { team: o.dd.team, bet: '' };
+    const team = state.teams[ddDraft.team];
+    const maxBet = Math.max(team.score, 500);
+
+    const card = makeScene("The Sailor's Gamble", state.teams.length > 5 ? 'many' : '');
+    const body = el('div', 'clue-body');
+
+    if (state.mode !== 'duel') {
+      const whoRow = el('div', 'dd-row');
+      state.teams.forEach((t, i) => {
+        whoRow.append(
+          btn(t.name, i === ddDraft.team ? 'gold' : 'quiet', () => {
+            ddDraft.team = i;
+            ddDraft.bet = '';
+            selectedTeam = i;
+            render();
+          })
+        );
+      });
+      body.append(whoRow);
+    }
+
+    const note = el('p', 'dd-note');
+    note.append(el('b', null, team.name), ` can gamble up to ${fmtPts(maxBet)}. Right wins double the bet. Wrong loses it.`);
+    body.append(note);
+
+    const betRow = el('div', 'dd-row');
+    const presets = [...new Set([100, 200, 300, 500, maxBet])].filter((v) => v <= maxBet).sort((a, b) => a - b);
+    for (const p of presets) {
+      betRow.append(btn(p === maxBet && p > 500 ? `All ${fmtPts(p)}` : fmtPts(p), 'lg', () => placeDailyDoubleBet(p)));
+    }
+
+    const custom = el('div', 'dd-custom');
+    const inp = el('input');
+    inp.type = 'number';
+    inp.min = 0;
+    inp.max = maxBet;
+    inp.step = 50;
+    inp.value = ddDraft.bet !== '' ? ddDraft.bet : Math.min(200, maxBet);
+    const minus = btn('−50', 'quiet', () => {
+      inp.value = Math.max(0, (Number(inp.value) || 0) - 50);
+      ddDraft.bet = inp.value;
+    });
+    const plus = btn('+50', 'quiet', () => {
+      inp.value = Math.min(maxBet, (Number(inp.value) || 0) + 50);
+      ddDraft.bet = inp.value;
+    });
+    const lock = btn('Bet', 'gold', () => placeDailyDoubleBet(inp.value));
+    inp.oninput = () => { ddDraft.bet = inp.value; };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') placeDailyDoubleBet(inp.value); };
+    custom.append(minus, inp, plus, lock);
+    betRow.append(custom);
+
+    body.append(betRow);
+    card.append(body);
   }
 
   function renderClue() {
@@ -1519,17 +1730,17 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const { cat, clue } = clueAt(o.key);
     const value = o.worth ?? clueAt(o.key).value;
     const isDuel = state.mode === 'duel';
+    if (o.dd && o.dd.bet == null) {
+      renderGamble();
+      return;
+    }
     const stealing = isWrittenSteal();
     const answerShown = o.revealed || (stealing && o.judging);
     const { sheet, inner: card } = makeSheet('clue-card');
 
     const head = el('header', 'clue-head');
     head.append(el('span', 'clue-cat', cat.name));
-    const valText = !o.dd
-      ? fmtPts(value)
-      : o.dd.bet == null
-        ? "Sailor's Gamble"
-        : `Gamble: ${fmtPts(o.dd.bet)}`;
+    const valText = o.dd ? `Gamble: ${fmtPts(o.dd.bet)}` : fmtPts(value);
     const valEl = el('span', 'clue-val', valText);
     head.append(valEl);
     card.append(head);
@@ -1542,67 +1753,6 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       card.append(el('p', 'event-note', 'The Kraken: every team, write down your answer.'));
     } else if (o.event === 'pirates' && !o.revealed) {
       card.append(el('p', 'event-note', `Pirates! Get it right and raid another team for ${fmtPts(PLUNDER)}.`));
-    }
-
-    // Daily Double Wager
-    if (o.dd && o.dd.bet == null) {
-      ddDraft ||= { team: o.dd.team, bet: '' };
-      const team = state.teams[ddDraft.team];
-      const maxBet = Math.max(team.score, 500);
-
-      const body = el('div', 'clue-body');
-      body.append(entrance('dice'), el('p', 'dd-banner', "The Sailor's Gamble"));
-
-      if (!isDuel) {
-        const whoRow = el('div', 'dd-row');
-        state.teams.forEach((t, i) => {
-          whoRow.append(
-            btn(t.name, i === ddDraft.team ? 'gold' : 'quiet', () => {
-              ddDraft.team = i;
-              ddDraft.bet = '';
-              selectedTeam = i;
-              render();
-            })
-          );
-        });
-        body.append(whoRow);
-      }
-
-      const note = el('p', 'dd-note');
-      note.append(el('b', null, team.name), ` can gamble up to ${fmtPts(maxBet)}. Right wins double the bet. Wrong loses it.`);
-      body.append(note);
-
-      const betRow = el('div', 'dd-row');
-      const presets = [...new Set([100, 200, 300, 500, maxBet])].filter((v) => v <= maxBet).sort((a, b) => a - b);
-      for (const p of presets) {
-        betRow.append(btn(p === maxBet && p > 500 ? `All ${fmtPts(p)}` : fmtPts(p), 'lg', () => placeDailyDoubleBet(p)));
-      }
-
-      const custom = el('div', 'dd-custom');
-      const inp = el('input');
-      inp.type = 'number';
-      inp.min = 0;
-      inp.max = maxBet;
-      inp.step = 50;
-      inp.value = ddDraft.bet !== '' ? ddDraft.bet : Math.min(200, maxBet);
-      const minus = btn('−50', 'quiet', () => {
-        inp.value = Math.max(0, (Number(inp.value) || 0) - 50);
-        ddDraft.bet = inp.value;
-      });
-      const plus = btn('+50', 'quiet', () => {
-        inp.value = Math.min(maxBet, (Number(inp.value) || 0) + 50);
-        ddDraft.bet = inp.value;
-      });
-      const lock = btn('Bet', 'gold', () => placeDailyDoubleBet(inp.value));
-      inp.oninput = () => { ddDraft.bet = inp.value; };
-      inp.onkeydown = (e) => { if (e.key === 'Enter') placeDailyDoubleBet(inp.value); };
-      custom.append(minus, inp, plus, lock);
-      betRow.append(custom);
-
-      body.append(betRow);
-      card.append(body);
-      stage.append(sheet);
-      return;
     }
 
     // Active Clue Body
@@ -1623,7 +1773,6 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const textEl = el('p', 'clue-text', clue.clue);
     body.append(textEl);
     if (o.ghost && playEntrance && !o.revealed && !matchMedia('(prefers-reduced-motion: reduce)').matches) playGhost(card, textEl, valEl, o.ghost);
-    playEntrance = false;
 
     if (isDuel && !o.revealed) {
       if (o.buzzed == null && !o.dd) {
@@ -1808,18 +1957,25 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   function renderFinalJeopardy() {
     const fj = state.fj;
-    const { sheet, inner: card } = makeSheet('clue-card final' + (state.teams.length > 4 ? ' many' : ''));
-    const head = el('header', 'clue-head');
-    head.append(
-      el('span', 'clue-cat', 'The Last Voyage'),
-      el('span', 'clue-val', fj.phase === 'wager' ? 'Place your bets' : finalQuestion().category)
-    );
-    card.append(head);
+    const many = state.teams.length > 4 ? ' many' : '';
+    let card;
+    if (fj.phase === 'wager') {
+      card = makeScene('The Last Voyage', `final${many}`);
+    } else {
+      const { sheet, inner } = makeSheet('clue-card final' + many);
+      const head = el('header', 'clue-head');
+      head.append(el('span', 'clue-cat', 'The Last Voyage'), el('span', 'clue-val', finalQuestion().category));
+      inner.append(head);
+      stage.append(sheet);
+      card = inner;
+    }
 
     const body = el('div', 'clue-body');
 
     if (fj.phase === 'wager') {
-      body.append(vignette('ship'), el('p', 'dd-banner', finalQuestion().category));
+      const topic = el('p', 'final-topic', 'Place your bets on ');
+      topic.append(el('b', null, finalQuestion().category));
+      body.append(topic);
       const grid = el('div', 'fj-grid');
       state.teams.forEach((t, i) => {
         const maxW = Math.max(t.score, 500);
@@ -1875,7 +2031,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     const foot = el('footer', 'clue-foot');
     if (fj.phase === 'wager') {
       foot.append(
-        btn('Back', 'quiet', () => { state.screen = 'board'; saveState(); render(); }),
+        btn('Back', 'quiet', () => wipeTo(() => { state.screen = 'board'; saveState(); render(); })),
         btn('Change the topic', 'quiet', () => {
           fj.question = ((fj.question ?? 0) + 1) % FINALS.length;
           saveState();
@@ -1886,9 +2042,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
           markSeen('final', fj.question ?? 0, FINALS.length);
           fj.phase = 'clue';
           saveState();
-          sfx.select();
-          render();
-          if (state.seconds) startTimer(Math.max(state.seconds, 45));
+          wipeTo(() => {
+            render();
+            if (state.seconds) startTimer(Math.max(state.seconds, 45));
+          });
         })
       );
     } else if (fj.phase === 'clue') {
@@ -1914,7 +2071,6 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     }
 
     card.append(foot);
-    stage.append(sheet);
   }
 
   function renderEnd() {
@@ -1951,10 +2107,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     }
     row.append(btn('Save scores to a file', state.mode === 'class' ? 'gold lg' : '', exportCsv));
     if (!allUsed()) {
-      row.append(btn('Back to the board', 'quiet', () => { state.screen = 'board'; saveState(); render(); }));
+      row.append(btn('Back to the board', 'quiet', () => wipeTo(() => { state.screen = 'board'; saveState(); render(); })));
     }
     row.append(
-      btn('Title page', 'quiet', goToTitle)
+      btn('Title page', 'quiet', () => wipeTo(goToTitle))
     );
     panel.append(row);
     wrap.append(sheet);
@@ -1970,6 +2126,10 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     scorebar.hidden = false;
 
     scorebar.classList.toggle('many', state.teams.length > 5);
+    scorebar.style.setProperty('--since', `${-(performance.now() / 1000) % 5}s`);
+    const before = shownScores?.length === state.teams.length ? shownScores : null;
+    shownScores = state.teams.map((t) => t.score);
+    const changed = [];
 
     const onBoard = state.screen === 'board';
     const onClue = state.screen === 'clue' && state.open && !state.open.revealed && !state.open.intro && !state.open.bottle && !(state.open.dd && state.open.dd.bet == null);
@@ -1981,6 +2141,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
     state.teams.forEach((t, i) => {
       const tried = !!(state.open && state.open.tried.includes(i));
       const chip = el('div', 'team-chip');
+      chip.style.setProperty('--col', i);
 
       if (onBoard && i === state.control) chip.classList.add('control');
       const stealWon = judging && state.open.stealRight.includes(i);
@@ -2011,7 +2172,9 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       }
 
       main.append(el('span', 'team-name', t.name));
-      main.append(el('span', 'team-score' + (t.score < 0 ? ' neg' : ''), fmtPts(t.score)));
+      const scoreEl = el('span', 'team-score' + (t.score < 0 ? ' neg' : ''), fmtPts(t.score));
+      main.append(scoreEl);
+      const gain = before ? t.score - before[i] : 0;
 
       if (tried) {
         main.append(el('span', 'team-tag', 'Tried'));
@@ -2036,7 +2199,44 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
       }
 
       scorebar.append(chip);
+      if (gain) changed.push([chip, scoreEl, before[i], t.score]);
     });
+    for (const change of changed) countScore(...change); // once every card is in its place
+
+    // A little ship rides on the card of the team that picks
+    const helm = onBoard && scorebar.querySelector('.team-chip.control');
+    if (helm) {
+      const ship = el('img', 'helm');
+      ship.src = CUTOUTS.ship;
+      ship.alt = '';
+      helm.append(ship);
+      const x = helm.offsetLeft + helm.offsetWidth / 2;
+      if (helmAt != null && Math.abs(helmAt - x) > 4 && !calmMotion()) {
+        const way = helmAt > x ? -1 : 1;
+        ship.animate([{ transform: `translateX(${helmAt - x}px) scaleX(${way}) rotate(-5deg)` }, { transform: `translateX(0) scaleX(${way}) rotate(4deg)` }], { duration: 500 + Math.min(700, Math.abs(helmAt - x)), easing: 'ease-in-out' });
+      }
+      helmAt = x;
+    }
+  }
+
+  // The score runs up or down to its new number. A team that wins points makes a splash; one that loses them gets dunked.
+  function countScore(chip, scoreEl, from, to) {
+    if (calmMotion()) return;
+    const gain = to - from;
+    const tag = el('span', 'score-change ' + (gain > 0 ? 'up' : 'down'), withSign(gain));
+    chip.append(tag);
+    tag.addEventListener('animationend', () => tag.remove());
+    chip.classList.add(gain > 0 ? 'won' : 'dunked');
+    const box = chip.getBoundingClientRect();
+    world.splash(box.left + box.width / 2, box.top + box.height * 0.4, gain > 0 ? 1 : 0.6);
+    const start = performance.now();
+    const tick = (now) => {
+      if (!scoreEl.isConnected) return;
+      const u = Math.min(1, (now - start) / 800);
+      scoreEl.textContent = fmtPts(u < 1 ? Math.round((from + gain * (1 - (1 - u) ** 3)) / 5) * 5 : to);
+      if (u < 1) requestAnimationFrame(tick);
+    };
+    tick(start);
   }
 
   // Close popover menu on outside click
@@ -2050,7 +2250,7 @@ export function mountJeopardy({ topbar, stage, scorebar }) {
 
   // Keyboard controls
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea')) return;
+    if (busy || e.target.matches('input, textarea')) return;
     const k = e.key.toLowerCase();
 
     if (state.screen === 'clue' && state.mode === 'duel' && state.open && !state.open.revealed && !state.open.dd) {

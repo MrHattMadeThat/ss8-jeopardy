@@ -62,12 +62,12 @@ const shape = (pts, color, opacity) => fill(path(pts), color, opacity);
 const group = (attrs, ...body) => `<g ${attrs}>${body.flat(9).join('')}</g>`;
 const clip = (id, d) => `<clipPath id="${id}"><path d="${d}"/></clipPath>`;
 
-function save(name, w, h, startSeed, draw, hair = 0.22) {
+function save(name, w, h, startSeed, draw, hair = 0.22, attrs = '') {
   seed = startSeed;
   slack = hair;
   const body = draw().flat(9).join('\n');
   writeFileSync(new URL(`../src/img/${name}.svg`, import.meta.url),
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" fill="none" stroke-linecap="round" stroke-linejoin="round">\n${body}\n</svg>\n`);
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"${attrs} fill="none" stroke-linecap="round" stroke-linejoin="round">\n${body}\n</svg>\n`);
 }
 
 // A smooth line through a few points (Catmull-Rom).
@@ -471,7 +471,7 @@ save('jolly-roger', 520, 420, 23, () => {
 });
 
 // ---------------------------------------------------------------- Message in a bottle
-save('bottle', 520, 340, 31, () => {
+const bottleArt = (loose) => () => {
   const water = sea({ x0: 6, x1: 514, top: 254, bottom: 334, dip: 14, gap: 16 });
   const glass = smooth([[72, 110], [170, 108], [276, 110], [312, 116], [340, 130], [374, 137], [408, 138], [408, 196], [374, 197], [340, 204], [312, 218], [276, 225], [170, 227], [72, 225], [50, 212], [42, 168], [50, 123]], { closed: true });
   const under = [...smooth([[44, 190], [150, 208], [280, 206], [340, 190], [408, 184]]), [408, 197], ...smooth([[374, 197], [340, 204], [312, 218], [276, 225], [72, 225], [50, 212]])];
@@ -500,8 +500,8 @@ save('bottle', 520, 340, 31, () => {
     [[326, 136], [350, 145], [398, 147], [398, 151], [350, 151], [324, 141]],
   ].map((pts) => path(smooth(pts, { closed: true, step: 5 }))).join('');
   return [
-    clip('bottle-above', 'M0 0H520V276H0z'),
-    group('clip-path="url(#bottle-above)"', group('transform="rotate(-18 260 170)"',
+    loose ? '' : clip('bottle-above', 'M0 0H520V276H0z'),
+    group(loose ? '' : 'clip-path="url(#bottle-above)"', group(loose ? '' : 'transform="rotate(-18 260 170)"',
       // cork
       shape([[418, 146], [462, 141], [464, 193], [418, 189]], CORK),
       fill(brush([[420, 145], [440, 143], [462, 141], [464, 166], [464, 193], [442, 191], [420, 189]], 3.6, { from: 1, to: 1 })
@@ -520,13 +520,14 @@ save('bottle', 520, 340, 31, () => {
       `<path d="M403 131q8-3 17 0q4 36 0 72q-9 3-17 0q-4-36 0-72z" fill="${SEA_DEEP}" stroke="${INK}" stroke-width="3.6"/><path d="M409 139q-2 22-1 38" stroke="${PAPER}" stroke-width="3"/>`,
       [362, 369, 376].map((x) => `<path d="M${x} 136q6 31 0 62" stroke="${INK}" stroke-width="6"/><path d="M${x} 137q6 31 0 60" stroke="${WOOD_LIGHT}" stroke-width="3"/>`),
     )),
-    water.front,
-    foam(116, water.y(116) + 2, 62, 4),
+    loose ? '' : [water.front, foam(116, water.y(116) + 2, 62, 4)],
   ];
-});
+};
+save('bottle', 520, 340, 31, bottleArt(false));
+save('piece-bottle', 520, 340, 31, bottleArt(true)); // for the moving scene: no sea, and lying level
 
 // ---------------------------------------------------------------- The Captain's Dare: walk the plank
-save('plank', 620, 360, 41, () => {
+const plankArt = (part) => () => {
   const water = sea({ x0: 4, x1: 616, top: 278, bottom: 354, dip: 13, gap: 15 });
 
   // the ship's side: strakes that run out to nothing on the left
@@ -609,9 +610,12 @@ save('plank', 620, 360, 41, () => {
     const twist = mid.filter((_, i) => i % 2 === 0).map(([x, y]) => flick([x - w * 0.3, y + w * 0.32], [x + w * 0.34, y - w * 0.3], 0, 1.8)).join('');
     return [[INK, w + 3.4], [BONE, w]].map(([color, width]) => `<path d="${path(mid, false)}" stroke="${color}" stroke-width="${width}"/>`).join('') + fill(twist);
   };
+  // for the moving scene, the ship, a boot and a fin are cut out one by one
+  if (part === 'fin') return [group('transform="translate(80 12)"', group(`transform="translate(${n(-fins[0][0])} ${n(-(water.y(fins[0][0]) + 8) + 84)})"`, fin(...fins[0])))];
+  if (part === 'boot') return [group('transform="translate(-281 -60)"', boot(296, 0))];
   return [
     clip('plank-above', 'M0 0H620V300H0z'),
-    group('clip-path="url(#plank-above)"',
+    group(part ? '' : 'clip-path="url(#plank-above)"',
       shape([...hull, ...ragged], WOOD),
       shape([...hull, ...hull.map(([x, y]) => [x - 20, y]).reverse()], INK, 0.2),
       fill(light, WOOD_LIGHT), fill(wood), fill(brush(hull, 4.2, full)),
@@ -621,13 +625,18 @@ save('plank', 620, 360, 41, () => {
       // lashed to the rail
       rope([[92, 29], [89, 60], [91, 100], [92, 143]]), rope([[103, 29], [105, 60], [102, 100], [103, 144]]),
       rope([[88, 88], [98, 93], [108, 87]], 6), rope([[106, 90], [115, 101], [113, 112], [119, 124]], 5),
-      boot(296, -2), boot(361, 3), fill(shiver),
-      fins.map(([x, size, s]) => fin(x, size, s))),
-    water.front,
-    fins.map(([x, size]) => foam(x, water.y(x) + 3, 50 * size, 2)),
-    foam(118, water.y(118) + 2, 34, 0),
+      part ? '' : [boot(296, -2), boot(361, 3), fill(shiver), fins.map(([x, size, s]) => fin(x, size, s))]),
+    part ? '' : [
+      water.front,
+      fins.map(([x, size]) => foam(x, water.y(x) + 3, 50 * size, 2)),
+      foam(118, water.y(118) + 2, 34, 0),
+    ],
   ];
-});
+};
+save('plank', 620, 360, 41, plankArt());
+save('piece-plank', 430, 290, 41, plankArt('ship'));
+save('piece-boot', 90, 100, 41, plankArt('boot'));
+save('piece-fin', 140, 106, 41, plankArt('fin'));
 
 // ---------------------------------------------------------------- The Sailor's Gamble
 const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, 1], [-1, 1], [1, -1]], 5: [[-1, -1], [1, 1], [-1, 1], [1, -1], [0, 0]], 6: [[-1, -1], [-1, 0], [-1, 1], [1, -1], [1, 0], [1, 1]] };
@@ -697,6 +706,8 @@ save('dice', 400, 230, 53, () => {
     die(286, 120, 58, [0.52, 0.45, 0.2], [3, 2, 1]),
   ];
 });
+save('piece-die-1', 220, 220, 53, () => die(110, 110, 70, [-0.5, 0.42, 0], [5, 4, 6]));
+save('piece-die-2', 220, 220, 54, () => die(110, 110, 70, [0.52, 0.45, 0], [3, 2, 1]));
 
 // ---------------------------------------------------------------- The wax seal
 const ringOf = (r, count = 72, from = 0, to = Math.PI * 2) => range(count + 1, (i) => {
@@ -755,3 +766,25 @@ wax('seal', () => {
   ];
 });
 wax('seal-blank', () => []); // the Start button: the word goes on top
+
+// ---------------------------------------------------------------- Waves for the cards
+// A strip of engraved sea that repeats sideways. It lies along the bottom of the
+// category cards, the team cards and the scene pages (sheet.css).
+const strip = (name, wash, line, crest = '#fbf4e4') => save(name, 192, 64, 71, () => {
+  const top = (x, dy) => 9 + dy + 9 * Math.sin(Math.PI * ((x / 64) % 1)) ** 0.8;
+  const edge = (dy) => range(97, (i) => [i * 2, top(i * 2, dy)]);
+  const under = (dy) => path([...edge(dy), [192, 64], [0, 64]]);
+  const ripple = (x, y, len) => `<path d="M${x} ${y}c${n(len * 0.3)}-4 ${n(len * 0.5)} 3 ${len}-1" stroke="${line}" stroke-width="1.3"/>`;
+  return [
+    `<path d="${under(-3)}" fill="${crest}"/>`,
+    `<path d="${under(0)}" fill="${wash}"/>`,
+    `<path d="${path(edge(0.4), false)}" stroke="${line}" stroke-width="1.6"/>`,
+    range(3, (k) => {
+      const x = k * 64;
+      return range(2, (i) => `<path d="M${x + 2} ${16 + i * 4}q7 7 ${17 - i * 4} 8M${x + 62} ${16 + i * 4}q-7 6-${15 - i * 4} 8" stroke="${line}" stroke-width="${1.3 - i * 0.3}"/>`);
+    }),
+    ripple(14, 40, 26), ripple(82, 37, 22), ripple(140, 43, 28), ripple(46, 53, 30), ripple(112, 55, 24), ripple(160, 58, 18), ripple(6, 59, 16),
+  ];
+}, 0.22, ' preserveAspectRatio="none"');
+strip('wave-1', '#bdd4d3', '#4a5d5c');
+strip('wave-deep', '#123846', '#7fa9b3');

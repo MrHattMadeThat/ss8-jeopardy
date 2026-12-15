@@ -2,7 +2,7 @@
 
 Grade 8 Social Studies. Was "Term Review Jeopardy"; the repository and web address still say `ss8-jeopardy`.
 
-A classroom and lab review game. A board is any six categories, picked on the title page from three groups:
+A classroom and lab review game. A board is any six categories, picked during setup from three groups:
 
 - **This term** (from the class readings): Empowerment, Woven Words, People of the Dawn, The Island, The Upheaval,
   Primary or Secondary?
@@ -38,6 +38,19 @@ With "reduce motion" turned on, the computer shows a still title. A slow compute
 
 Setting up is three short pages: teams, categories, weather (players, categories, rules for a Duel). Settings are
 remembered, so a repeat game is Next, Next, Set sail. **Solo** is on the title screen but not built yet.
+
+## The scenery
+
+The whole game is played in front of the same paper theatre as the title screen.
+
+- `src/theatre.js`: the stage, and the parts everyone uses (sheets of sea, clouds, splashes, the Kraken).
+- `src/world.js`: two canvases. One sits **behind** the page: low water under the board, or a whole scene for a surprise
+  (`SCENES`). One sits **in front**: the waves between screens, the Kraken taking the board, the Ghost Ship.
+- `src/game.js`, "changes of scene": squares that fly open, crack their seal or tip into the sea. Nothing can be pressed
+  while the scene changes. Undo skips the animations.
+
+The squares stay plain off-white paper, with a faint tea stain that builds up to 500. The wave trim is only for the
+category cards, the team cards and the foot of each page. With "reduce motion" on, every scene is a still picture.
 
 ## Surprises (whole class only)
 

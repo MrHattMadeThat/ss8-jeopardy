@@ -14,5 +14,7 @@ project; `REPOS/acadie/docs/SOURCES.md` has the full notes.
 | `aboiteau.svg` | An aboiteau at low tide, flap open. The box is square and runs downhill to the sea. | Drawn for this game |
 | `globe-latitude.svg`, `globe-longitude.svg` | A globe with one set of lines in red | Drawn for this game by `scripts/draw-globes.mjs` |
 | `kraken`, `tentacle`, `jolly-roger`, `bottle`, `plank`, `dice`, `seal`, `seal-blank` (`.svg`) | The surprises and the wax seal | Drawn for this game by `scripts/draw-monsters.mjs`. The Ghost Ship is Champlain's own ship. |
-| `cut-ship`, `cut-boat`, `cut-serpent`, `cut-whale` (`.webp`) | Paper cut-outs for the title screen | Champlain's 1613 map, cut out and tinted by `scripts/cut-ships.py`. The ship's hull below the water is drawn. |
-| `kraken-head`, `kraken-brow` (`.svg`) | The Kraken on the title screen | `scripts/draw-monsters.mjs` |
+| `piece-bottle`, `piece-plank`, `piece-boot`, `piece-fin`, `piece-die-1`, `piece-die-2` (`.svg`) | Loose pieces of the same drawings, for the moving scenes | `scripts/draw-monsters.mjs` |
+| `wave-1`, `wave-deep` (`.svg`) | The wave trim on the cards | `scripts/draw-monsters.mjs` |
+| `cut-ship`, `cut-boat`, `cut-serpent`, `cut-whale` (`.webp`) | Paper cut-outs for the title screen and the scenes | Champlain's 1613 map, cut out and tinted by `scripts/cut-ships.py`. The ship's hull below the water is drawn. |
+| `kraken-head`, `kraken-brow` (`.svg`) | The Kraken's head, so its eyes can move | `scripts/draw-monsters.mjs` |
