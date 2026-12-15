@@ -37,7 +37,7 @@ once each time the page loads; "Title page" goes straight to the title. Timings 
 With "reduce motion" turned on, the computer shows a still title. A slow computer gets a softer picture, not a jerky one.
 
 Setting up is three short pages: teams, categories, weather (players, categories, rules for a Duel). Settings are
-remembered, so a repeat game is Next, Next, Set sail. **Solo** is on the title screen but not built yet.
+remembered, so a repeat game is Next, Next, Set sail. **Solo** is a voyage for one student: see `docs/SOLO.md`.
 
 ## The scenery
 

@@ -2,6 +2,7 @@ import { VALUES, CATEGORIES, GROUPS, FINALS, BOARD_SIZE, cluesFor } from './cont
 import { WEATHER, SURPRISES, PLUNDER, DARES, BOTTLES } from './surprises.js';
 import { PLATES, VIGNETTES, CUTOUTS } from './plates.js';
 import { createOpening } from './opening.js';
+import { createSolo } from './solo.js';
 import { sfx, isMuted, setMuted } from './audio.js';
 import { toCsv, downloadCsv, localDateStamp } from './scores.js';
 
@@ -99,6 +100,14 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
   let busy = false; // a change of scene is under way, so nothing can be pressed
   let shownScores = null; // what the team cards say now, so a new score can count up from it
   let helmAt = null; // where the little ship was, so it can sail to the next team
+  const solo = createSolo({
+    stage, world, sfx, el, btn, calm: calmMotion(),
+    wipeTo: (next) => wipeTo(next),
+    toTitle: () => goToTitle(),
+    soundButton: () => soundButton(),
+    fullButton: () => btn('Full screen', 'quiet', toggleFullscreen),
+    redraw: () => render(),
+  });
 
   // ------------------------------------------------------------------ storage
 
@@ -998,6 +1007,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     else if (state.screen === 'clue') renderClue();
     else if (state.screen === 'final') renderFinalJeopardy();
     else if (state.screen === 'end') renderEnd();
+    else if (state.screen === 'solo') solo.render();
     renderScorebar();
     playEntrance = false;
     const title = stage.querySelector('.scene-title');
@@ -1013,6 +1023,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     const o = state.open;
     if (state.screen === 'title') return null;
     if (state.screen === 'setup') return { name: 'setup' };
+    if (state.screen === 'solo') return solo.scenery();
     if (state.screen === 'end') return { name: 'home' };
     if (state.screen === 'final' && state.fj.phase === 'wager') return { name: 'voyage' };
     if (state.screen === 'clue' && o.dd && o.dd.bet == null) return { name: 'gamble', key: o.key };
@@ -1126,6 +1137,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
 
   function goToTitle() {
     stopTimer();
+    solo.stop();
     menuOpen = false;
     undoStack = [];
     shownScores = null;
@@ -1163,7 +1175,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
       }
       b.append(art, el('strong', null, name), el('span', 'title-card-sub', sub));
       if (mode === 'solo') {
-        b.disabled = true;
+        b.onclick = () => wipeTo(() => { state = { screen: 'solo' }; solo.open(); render(); });
       } else {
         const saved = loadSaved(mode);
         if (saved && saved.screen !== 'end') b.append(el('span', 'title-card-tag', 'Game in progress'));
@@ -1174,7 +1186,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     modes.append(
       card('class', 'Whole class', '2 to 10 teams', [CUTOUTS.ship]),
       card('duel', 'Duel', 'Two players, one computer', [CUTOUTS.serpent, CUTOUTS.serpent]),
-      card('solo', 'Solo', 'Coming soon', [CUTOUTS.boat])
+      card('solo', 'Solo', 'Sail on your own', [CUTOUTS.boat])
     );
 
     const tools = el('div', 'title-tools');
@@ -2250,7 +2262,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
 
   // Keyboard controls
   document.addEventListener('keydown', (e) => {
-    if (busy || e.target.matches('input, textarea')) return;
+    if (busy || state.screen === 'solo' || e.target.matches('input, textarea')) return;
     const k = e.key.toLowerCase();
 
     if (state.screen === 'clue' && state.mode === 'duel' && state.open && !state.open.revealed && !state.open.dd) {

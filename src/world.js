@@ -138,7 +138,7 @@ const SCENES = {
       const arm = { ...mirrored(1, { length: 500 * k, width: 62 * k, lean: -0.22, bend: 0.3, curl: 5.4, curlFrom: 0.5 }), full: 500, x: cx - 270 * k, y: b + 90 + (1 - up) * 700, sway: Math.sin(time * 1.9) * 0.25 };
       const pts = armPoints(arm);
       const held = pts[Math.round(pts.length * 0.78)];
-      const card = T.cutout(`square${worth}`, 190, 130, (g) => {
+      const card = worth == null ? null : T.cutout(`square${worth}`, 190, 130, (g) => {
         g.fillStyle = EDGE;
         g.fillRect(4, 4, 182, 122);
         g.fillStyle = WASH[1];
@@ -152,7 +152,7 @@ const SCENES = {
         g.fillText(String(worth), 95, 87, 150);
       });
       T.drawArm('holds', arm);
-      T.piece(card.canvas, held.x, held.y, 190 * k, 130 * k, { turn: -0.12 + Math.sin(time * 1.9) * 0.08, pivot: [0.42, 0.3] });
+      if (card) T.piece(card.canvas, held.x, held.y, 190 * k, 130 * k, { turn: -0.12 + Math.sin(time * 1.9) * 0.08, pivot: [0.42, 0.3] });
       const wave = during(t, 0.6, 1.3, back);
       T.drawArm('waves', { ...mirrored(-1, { length: 420 * k, width: 58 * k, lean: -0.45, bend: 0.25, curl: 6, curlFrom: 0.42 }), full: 420, x: cx + 268 * k, y: b + 90 + (1 - wave) * 600, sway: Math.sin(time * 1.7 + 2) * 0.5 });
     },
@@ -294,6 +294,60 @@ const SCENES = {
     },
   },
 
+  // Solo: the voyage. `view.ship` is how far along (0 to 1), `view.gap` how far behind the Kraken is, in stops' worth.
+  sail: {
+    rough: (v) => clamp(0.55 - v.gap / 60), clouds: (v) => clamp(0.9 - v.gap / 50, 0.2, 1),
+    at: [],
+    far(T, { b, k, W, sail: s }) {
+      // the port comes over the horizon near the end
+      const near = clamp((s.ship - 0.72) / 0.28);
+      if (near <= 0) return;
+      const { g } = T;
+      const x = mix(W + 60, W * 0.8, out(near));
+      const y = b - 40;
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      const hill = () => { g.beginPath(); g.moveTo(-260, 60); g.bezierCurveTo(-200, -40, -120, -70, -30, -74); g.bezierCurveTo(60, -78, 150, -60, 300, 40); g.lineTo(300, 90); g.lineTo(-260, 90); g.closePath(); };
+      g.lineJoin = 'round';
+      g.strokeStyle = EDGE;
+      g.lineWidth = 16;
+      hill();
+      g.stroke();
+      g.fillStyle = '#cdbb92';
+      g.strokeStyle = INK;
+      g.lineWidth = 3;
+      g.fill();
+      g.stroke();
+      g.lineWidth = 1.6;
+      for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(-190 + i * 44, -30 + Math.abs(i - 4) * 9); g.lineTo(-176 + i * 44, -6 + Math.abs(i - 4) * 9); g.stroke(); }
+      // a little fort, and a flag that means home
+      g.fillStyle = EDGE;
+      for (const [hx, w, h] of [[-70, 46, 40], [-18, 62, 52], [50, 40, 34]]) { g.fillRect(hx, -70 - h, w, h + 6); g.strokeRect(hx, -70 - h, w, h + 6); g.beginPath(); g.moveTo(hx - 4, -70 - h); g.lineTo(hx + w / 2, -96 - h); g.lineTo(hx + w + 4, -70 - h); g.closePath(); g.fillStyle = '#a21f24'; g.fill(); g.stroke(); g.fillStyle = EDGE; }
+      g.beginPath(); g.moveTo(13, -122); g.lineTo(13, -200); g.stroke();
+      g.fillStyle = '#1d4c5c';
+      g.beginPath(); g.moveTo(13, -200); g.quadraticCurveTo(40, -194 + Math.sin(T.time * 4) * 4, 64, -198); g.lineTo(62, -176); g.quadraticCurveTo(40, -174 + Math.sin(T.time * 4 + 1) * 4, 13, -178); g.closePath(); g.fill(); g.stroke();
+      g.restore();
+    },
+    mid(T, { b, k, W, sail: s }) {
+      const { time } = T;
+      const x = W * 0.46;
+      // the Kraken: further back is smaller and lower; close behind, its arms come up
+      const gap = clamp(s.gap / 40);
+      const close = clamp(1 - s.gap / 14);
+      const hx = x - mix(240, W * 0.4, gap) * k;
+      const size = mix(0.62, 0.34, gap) * k;
+      T.drawHead(hx, b - 150 * size - 30 * close + Math.sin(time * 1.3) * 6, size, { mad: close > 0.3 ? 1 : 0.5, gaze: [1, -0.2] });
+      if (close > 0.02) {
+        for (const m of [1, -1]) {
+          T.drawArm(`chase${m}`, { ...mirrored(-m, { length: 380, width: 52, lean: -0.3 + m * 0.25, bend: 0.3, curl: 5, curlFrom: 0.45 }), x: hx + m * 90 * k + 40, y: b + 110 + (1 - close) * 400, sway: Math.sin(time * 1.6 + m) * 0.4 });
+        }
+      }
+      const full = s.full ? 1 : 0;
+      T.piece(T.pics.ship, x, b + 8 + Math.sin(time * 1.9) * 8, 455 * k, 442 * k, { turn: Math.sin(time * 1.5) * 0.05 - full * 0.05 - (s.moving ?? 0) * 0.04, pivot: [0.44, 0.9] });
+    },
+  },
+
   // Final scores: safe in harbour
   home: {
     rough: 0, clouds: 0.3, fixed: 660,
@@ -342,23 +396,32 @@ export function createWorld(backCanvas, frontCanvas, { calm = false, sound = () 
   let room = 420; // how far down the window the page leaves free for a scene
   let shown = false;
   const now = { tops: [...LOW], rough: 0, clouds: 0, loose: 0 };
+  const sail = { ship: 0, gap: 30, full: false, moving: 0 }; // the voyage, eased toward what game asks for
   let boat = 0.2;
 
   const place = () => {
     const b = now.b;
-    return { t, b, k: clamp((b - 70) / 400, 0.5, 1.15), cx: T.W / 2, W: T.W, worth: view.worth, sound };
+    return { t, b, k: clamp((b - 70) / 400, 0.5, 1.15), cx: T.W / 2, W: T.W, worth: view.worth, sound, sail };
   };
   const wanted = () => {
     const scene = SCENES[view.name];
     if (!scene) return { tops: LOW, rough: view.storm ? 1 : view.loose ? 0.4 : 0, clouds: view.storm ? 1 : view.name === 'setup' ? 0.45 : view.loose ? 0.8 : 0.15, loose: view.loose ? 1 : 0, b: LOW[2] };
     const b = scene.fixed ?? clamp(room, 250, 640);
-    return { tops: [b - 74, b - 42, b - 4, Math.min(806, b + 190)], rough: scene.rough, clouds: scene.clouds, loose: 0, b };
+    const pick = (v) => (typeof v === 'function' ? v(view) : v);
+    return { tops: [b - 74, b - 42, b - 4, Math.min(806, b + 190)], rough: pick(scene.rough), clouds: pick(scene.clouds), loose: 0, b };
   };
   function settle(amount) {
     const to = wanted();
     for (const i of [0, 1, 2, 3]) now.tops[i] = mix(now.tops[i], to.tops[i], amount);
     for (const key of ['rough', 'clouds', 'loose']) now[key] = mix(now[key], to[key], amount);
     now.b = mix(now.b ?? to.b, to.b, amount);
+    if (view.ship != null) {
+      const before = sail.ship;
+      sail.ship = mix(sail.ship, view.ship, amount * 0.45);
+      sail.gap = mix(sail.gap, view.gap, amount * 0.45);
+      sail.moving = clamp((sail.ship - before) * 400);
+      sail.full = view.full;
+    }
   }
 
   function step(_, dt) {
@@ -554,10 +617,12 @@ export function createWorld(backCanvas, frontCanvas, { calm = false, sound = () 
       shown = true;
       backCanvas.hidden = false;
       const same = next.name === view.name && next.key === view.key;
+      const boarding = next.name === 'sail' && view.name !== 'sail';
       view = next;
       const scene = SCENES[next.name];
       T.fps = scene ? 60 : 30;
-      if (!same && scene) {
+      if (boarding) { sail.ship = next.ship; sail.gap = next.gap; }
+      if (!same && scene && (next.name !== 'sail' || boarding)) {
         // a new scene starts with its water already there: a wave is covering the change
         t = 0;
         fired = 0;

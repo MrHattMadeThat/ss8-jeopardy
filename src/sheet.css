@@ -782,6 +782,103 @@ input::-webkit-inner-spin-button { display: none; }
 .clue-card { overflow: hidden; }
 .ghost-filter { position: absolute; width: 0; height: 0; }
 
+/* ======================== SOLO ======================== */
+.solo-top { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 1.2vh; }
+.solo-brand { padding: 8px 16px 4px; background: var(--edge); box-shadow: 0 3px 0 1px rgba(20, 35, 44, 0.28); font: 400 1.9rem/1 var(--fell); rotate: -0.5deg; }
+.solo-tools { display: flex; align-items: center; gap: 8px; }
+.solo-tools .g-btn { min-height: 2.625rem; padding: 2px 14px 0; font-size: 0.95rem; }
+.solo-name { padding: 8px 14px 4px; background: var(--edge); font: 700 1.1rem/1 var(--caslon); }
+/* The route: port at the right, the ship, the Kraken's arm behind */
+.voyage-bar { flex: 1; max-width: 62rem; padding: 10px 22px 8px; background: var(--edge); box-shadow: 0 3px 0 1px rgba(20, 35, 44, 0.28); }
+.voyage-line { position: relative; height: 3.2rem; margin: 0 3rem 0 1.5rem; border-bottom: 3px dashed var(--ink); }
+.voyage-line i { position: absolute; bottom: -7px; width: 11px; height: 11px; margin-left: -5px; border: 2px solid var(--ink); border-radius: 50%; background: var(--sea); }
+.voyage-ship, .voyage-kraken { position: absolute; bottom: -4px; transform: translateX(-50%); transition: left 0.9s ease-in-out; }
+.voyage-ship { height: 3.4rem; z-index: 2; }
+.voyage-kraken { height: 2.7rem; }
+.voyage-port { position: absolute; right: -3rem; bottom: -0.85rem; padding: 5px 10px 2px; background: var(--sea-deep); color: var(--edge); font: 400 1.15rem/1 var(--fell); }
+.voyage-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 12px; font-size: 1rem; }
+.voyage-facts .danger { color: var(--red); font-weight: 700; }
+.full-sails { color: var(--green); font-weight: 700; }
+.scene-title span { white-space: nowrap; }
+.scene-page.small .scene-title { font-size: clamp(2.2rem, 3.8vw, 4.2rem); }
+.scene-page.won .scene-title { color: var(--green); }
+.scene-page.solo .scene-card { width: min(70rem, 100%); }
+.scene-page.solo .choice-grid { width: 100%; }
+.scene-page.solo .clue-text { font-size: clamp(1.5rem, 2.5vw, 2.9rem); }
+.scene-page.solo .clue-body.with-plate { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center; }
+.scene-page.solo .clue-body.with-plate .choice-grid { grid-column: 1 / -1; }
+.solo-plate { max-height: 22vh; max-width: 100%; justify-self: center; grid-row: span 1; }
+.choice-btn.right { background: var(--green); border-color: var(--green); color: var(--edge); opacity: 1; }
+.choice-btn.right .choice-letter { color: inherit; }
+.choice-btn.wrong { background: var(--red); border-color: var(--red); color: var(--edge); text-decoration: line-through; }
+.choice-btn.wrong .choice-letter { color: inherit; }
+.learn-more { margin: 10px 0 0; font-size: 1.15rem; }
+.learn-more a { color: var(--sea-deep); font-weight: 700; }
+.learn-site { color: var(--ink-soft); font-style: italic; }
+.fork-row { display: flex; justify-content: center; gap: 2.4rem; width: 100%; }
+.fork-card {
+  flex: 0 1 21rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 1rem 1rem 2.2rem;
+  border: 0;
+  border-radius: 2px;
+  background: url('./img/wave-1.svg') 50% 100% / 144px 1.8rem repeat-x, var(--sea);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 6px var(--edge), 0 9px 0 5px rgba(10, 28, 36, 0.35);
+  rotate: -1deg;
+  cursor: pointer;
+  transition: scale 0.14s;
+}
+.fork-card + .fork-card { rotate: 1.2deg; }
+.fork-card.deep { background: url('./img/wave-deep.svg') 50% 100% / 144px 1.8rem repeat-x, var(--sea-deep); color: var(--edge); }
+.fork-card:hover { scale: 1.05; }
+.fork-card strong { font: 400 2.2rem/1 var(--fell); }
+.fork-cat { font: 700 1.2rem/1.2 var(--caslon); }
+.fork-far { font-size: 1.05rem; font-style: italic; }
+.solo-results p { margin: 0; text-align: center; font-size: 1.3rem; }
+.solo-hold { width: 100%; max-height: 24vh; overflow-y: auto; }
+.solo-hold ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.solo-hold li { display: flex; justify-content: space-between; gap: 18px; padding: 6px 0 4px; border-bottom: 1px solid var(--rule); font-size: 1.05rem; }
+.solo-hold b { color: var(--red); text-align: right; }
+
+/* Pages without a scene: names, the course, the chart */
+.solo-sheet-page { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
+.solo-sheet { position: relative; width: min(68rem, 100%); max-height: 100%; }
+.solo-sheet > .sheet-inner { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: 18px 28px; overflow-y: auto; max-height: calc(100vh - 9rem); }
+.solo-chart .setup-title { margin: 0; }
+.solo-chart .setup-sub { margin: 0; }
+.solo-sheet > .seal-btn { position: absolute; right: -2.6rem; bottom: -1.6rem; width: 10rem; height: 10rem; }
+.solo-name-row { display: flex; gap: 14px; align-items: center; }
+.solo-name-row input { width: 20rem; height: 3.4rem; border: 0; border-bottom: 2px solid var(--ink); background: none; font: 700 1.6rem var(--caslon); text-align: center; }
+.solo-name-row input:focus-visible { outline: 0; border-color: var(--red); }
+.solo-captains { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 50rem; }
+.solo-seas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; width: min(52rem, 100%); }
+.solo-seas .weather-card strong, .solo-seas .weather-card { font-size: 1.4rem; }
+.solo-course .setup-footer { width: 100%; justify-content: flex-start; }
+.chart-seas { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.chart-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.chart-corner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 6.2rem;
+  padding: 3.3rem 6px 5px;
+  border-radius: 2px;
+  background: url('./img/wave-1.svg') 50% 100% / 144px 1.6rem repeat-x, #dce8e5;
+  box-shadow: 0 0 0 1.5px var(--ink), 0 0 0 4px var(--edge);
+  text-align: center;
+}
+.chart-corner strong { position: relative; font: 400 1.1rem/1.1 var(--fell); }
+.chart-corner span { position: relative; font-size: 0.9rem; font-style: italic; }
+/* the monster sinks a little lower for every question you get right */
+.chart-monster { position: absolute; left: 50%; top: 4px; height: 3.1rem; max-width: 85%; object-fit: contain; transform: translate(-50%, calc(var(--sunk) * 0.55)); opacity: var(--fade); }
+.chart-corner.charted { background: url('./img/map.webp') var(--at) / 600% no-repeat, var(--paper); }
+.chart-corner.charted span { color: var(--green); font-weight: 700; font-style: normal; }
+
 /* ======================== FINAL SCORES ======================== */
 .end-stage {
   position: fixed;
@@ -832,6 +929,9 @@ input::-webkit-inner-spin-button { display: none; }
   .seg.big button { min-width: 0; padding: 2px 9px 0; }
   .player-pair { gap: 12px; }
   .setup-title { font-size: 2.1rem; }
+  .chart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fork-row { gap: 1rem; }
+  .voyage-facts { font-size: 0.85rem; }
 }
 @media (max-height: 800px) {
   .cat-cell { min-height: 4.4rem; }
