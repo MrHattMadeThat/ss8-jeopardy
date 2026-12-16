@@ -208,7 +208,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
   };
 
   const totalSquares = () => BOARD_SIZE * VALUES.length;
-  const finalQuestion = () => FINALS[state.fj?.question ?? 0];
+  const finalQuestion = () => FINALS[state.fj?.question ?? 0] ?? FINALS[0]; // an old save can point past a shorter list
 
   // Class games: once the first team misses, every other team writes an answer.
   // On the Kraken's square everyone writes from the start (o.everyone).
