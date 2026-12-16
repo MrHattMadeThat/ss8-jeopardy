@@ -25,8 +25,9 @@ pictures come from is in `docs/PICTURES.md`.
 - **SMART Board (Whole Class):** 2–10 named groups and open clues (with optional **Show choices**). If the first team
   misses, every other team **writes down** an answer. The teacher shows the answer and taps each team that was right, and
   they split the points (rounded to the nearest 5). A wrong steal costs nothing. If several teams steal, the one with the
-  lowest score picks next. Also **Put it back**, **Fix scores**, **Undo**, 0–6 hidden **Sailor's Gambles** (bet
-  points; right wins double the bet), **The Last Voyage** (final question) matched to the board, auto-save and **CSV export**.
+  lowest score picks next. **Show answer** puts the answer up and leaves Right and Wrong on screen; after that nobody can
+  steal. Also **Put it back**, **Fix scores**, **Undo**, 0–6 hidden **Sailor's Gambles** (bet
+  points; right wins double the bet; you can only bet points you have, and with none it is an ordinary question), **The Last Voyage** (final question) matched to the board, auto-save and **CSV export**.
 - **Lab 1v1 (Two Students):** Two players on one computer using keyboard buzzers (`A` vs `L`, or click/tap) and auto-graded multiple choice (`1`–`4` or click/tap), with steals, Sailor's Gambles, source citations, and instant rematch.
 
 ## The opening and setting up
@@ -64,6 +65,12 @@ The words, dares and bottle messages are in `src/surprises.js`; the rules are in
 - **The Captain's Dare**: one student does a dare for the points, or the team takes the question instead.
 - **Pirates**: whoever gets it right takes 500 from any team.
 - **Message in a Bottle**: keep it or throw it to another team, *then* open it. It may be good or bad.
+
+## Reviewing the questions
+
+With the dev server running, open http://localhost:5660/review/ to click Keep or Ditch on every question and on the
+suggested new ones (`review/suggestions.js`). Clicks are saved in `review/decisions.json`. The page does not change the
+game by itself, and it is not on the live site. `node scripts/check-review.mjs` checks the suggestions.
 
 ## Development & GitHub Pages
 

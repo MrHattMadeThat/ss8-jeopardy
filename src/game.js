@@ -398,7 +398,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
         world.ghost(GHOST_MS / 1000);
         // Let the ship go by before the clock starts.
         setTimeout(() => {
-          if (state.open === o && !timer && !o.revealed && !o.tried.length) startTimer();
+          if (state.open === o && !timer && !o.revealed && !o.checked && !o.tried.length) startTimer();
         }, GHOST_MS);
       } else if (!isDD && !isDuel && !o.intro) startTimer();
     };
@@ -688,7 +688,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
 
   function cancelClue() {
     const o = state.open;
-    if (!o || busy || o.tried.length || o.revealed || o.event) return;
+    if (!o || busy || o.tried.length || o.revealed || o.checked || o.event) return;
     stopTimer();
     pushUndo();
     state.open = null;
@@ -701,9 +701,8 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
 
   function placeDailyDoubleBet(betAmount) {
     const teamIdx = ddDraft.team;
-    const maxBet = Math.max(state.teams[teamIdx].score, 500);
     const bet = Math.round(Number(betAmount));
-    if (Number.isNaN(bet) || bet < 0 || bet > maxBet) return;
+    if (!(bet > 0) || bet > state.teams[teamIdx].score) return;
     pushUndo();
     state.open.dd = { team: teamIdx, bet };
     if (state.mode === 'duel') state.open.buzzed = teamIdx;
@@ -711,6 +710,18 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     ddDraft = null;
     saveState();
     wipeTo(() => { render(); startTimer(); });
+  }
+
+  // A team with no points has nothing to bet, so the square is an ordinary question.
+  function playWithoutBet() {
+    const o = state.open;
+    pushUndo();
+    if (state.mode === 'duel') o.buzzed = null; // both players can buzz in
+    selectedTeam = state.mode === 'duel' ? null : ddDraft.team;
+    o.dd = null;
+    ddDraft = null;
+    saveState();
+    wipeTo(() => { render(); if (state.mode !== 'duel') startTimer(); });
   }
 
   function duelBuzz(playerIdx) {
@@ -795,7 +806,8 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
       stopTimer();
     } else {
       o.tried.push(i);
-      if (o.tried.length >= state.teams.length) {
+      // Once the answer has been on the board, nobody can steal.
+      if (o.checked || o.tried.length >= state.teams.length) {
         o.revealed = true;
         state.used[o.key] = { by: null, how: 'Nobody' };
         stopTimer();
@@ -853,6 +865,17 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     o.revealed = true;
     if (right.length) sfx.correct();
     else sfx.wrong();
+    saveState();
+    render();
+  }
+
+  // Show the answer, but leave Right and Wrong on screen so the teacher can still score it.
+  function checkAnswer() {
+    const o = state.open;
+    if (!o || o.checked || o.revealed) return;
+    pushUndo();
+    stopTimer();
+    o.checked = true;
     saveState();
     render();
   }
@@ -1678,7 +1701,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     const o = state.open;
     ddDraft ||= { team: o.dd.team, bet: '' };
     const team = state.teams[ddDraft.team];
-    const maxBet = Math.max(team.score, 500);
+    const maxBet = team.score;
 
     const card = makeScene("The Sailor's Gamble", state.teams.length > 5 ? 'many' : '');
     const body = el('div', 'clue-body');
@@ -1699,13 +1722,21 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
     }
 
     const note = el('p', 'dd-note');
+    if (maxBet <= 0) {
+      note.append(el('b', null, team.name), ` has no points to bet, so this is an ordinary question for ${fmtPts(o.worth)}.`);
+      const go = el('div', 'dd-row');
+      go.append(btn('Show the question', 'gold lg', playWithoutBet));
+      body.append(note, go);
+      card.append(body);
+      return;
+    }
     note.append(el('b', null, team.name), ` can gamble up to ${fmtPts(maxBet)}. Right wins double the bet. Wrong loses it.`);
     body.append(note);
 
     const betRow = el('div', 'dd-row');
     const presets = [...new Set([100, 200, 300, 500, maxBet])].filter((v) => v <= maxBet).sort((a, b) => a - b);
     for (const p of presets) {
-      betRow.append(btn(p === maxBet && p > 500 ? `All ${fmtPts(p)}` : fmtPts(p), 'lg', () => placeDailyDoubleBet(p)));
+      betRow.append(btn(p === maxBet ? `All ${fmtPts(p)}` : fmtPts(p), 'lg', () => placeDailyDoubleBet(p)));
     }
 
     const custom = el('div', 'dd-custom');
@@ -1747,7 +1778,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
       return;
     }
     const stealing = isWrittenSteal();
-    const answerShown = o.revealed || (stealing && o.judging);
+    const answerShown = o.revealed || o.checked || (stealing && o.judging);
     const { sheet, inner: card } = makeSheet('clue-card');
 
     const head = el('header', 'clue-head');
@@ -1915,7 +1946,7 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
       const lose = o.dd ? o.dd.bet : (state.stealRule === 'classic' ? value : 0);
 
       const status = el('div', 'clue-status');
-      status.append(el('b', null, activeName), ' to answer');
+      status.append(...(o.checked ? ['Did ', el('b', null, activeName), ' get it?'] : [el('b', null, activeName), ' to answer']));
       foot.append(status);
 
       const yes = btn(`✓ Right, +${fmtPts(gain)}`, 'good lg', () => judgeSelected(true));
@@ -1926,10 +1957,14 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
       }
       actions.append(yes, no);
 
-      if (!o.dd) {
+      if (o.checked) {
+        if (!o.dd) actions.append(btn('Nobody answered', 'quiet', revealAnswer));
+      } else if (o.dd) {
+        actions.append(btn('Show answer', 'quiet', checkAnswer));
+      } else {
         actions.append(
           btn(o.hintsShown ? 'Hide choices' : 'Show choices', 'quiet', () => { o.hintsShown = !o.hintsShown; render(); }),
-          btn('Show answer', 'quiet', revealAnswer)
+          btn('Show answer', 'quiet', checkAnswer)
         );
         if (!o.event) actions.append(btn('Put it back', 'quiet', cancelClue));
       }
@@ -2200,12 +2235,12 @@ export function mountJeopardy({ topbar, stage, scorebar, world }) {
 
       if (onBoard && editingScores && !isDuel) {
         const adj = el('div', 'team-adjust');
-        const minus = el('button', null, '−100');
+        const minus = el('button', null, '−50');
         minus.type = 'button';
-        minus.onclick = () => adjustScore(i, -100);
-        const plus = el('button', null, '+100');
+        minus.onclick = () => adjustScore(i, -50);
+        const plus = el('button', null, '+50');
         plus.type = 'button';
-        plus.onclick = () => adjustScore(i, 100);
+        plus.onclick = () => adjustScore(i, 50);
         adj.append(minus, plus);
         chip.append(adj);
       }

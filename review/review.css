@@ -1,0 +1,88 @@
+/* A working page in the game's own colours: paper, ink, sea blue to press, red for ditch. */
+:root {
+  --paper: #f4ebd6;
+  --card: #fdf9ef;
+  --shade: #e7d9bc;
+  --rule: #cdb98f;
+  --ink: #261b12;
+  --soft: #5d4b39;
+  --sea: #bfd5d5;
+  --sea-deep: #1d4c5c;
+  --red: #a21f24;
+  --green: #2f5d48;
+  --serif: 'Libre Caslon Text', Georgia, serif;
+  --sans: 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.45 var(--sans); }
+h1, h2, h3, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--sea-deep); outline-offset: 2px; }
+
+header {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1.25rem;
+  padding: 0.7rem 1.25rem; background: var(--sea-deep); color: #fff;
+}
+h1 { font: 700 1.3rem var(--serif); }
+#saved { margin-left: auto; }
+#saved.bad { background: #fff; color: var(--red); padding: 0.1rem 0.6rem; font-weight: 600; }
+
+.layout { display: grid; grid-template-columns: 16rem minmax(0, 46rem); gap: 2rem; padding: 1.25rem; justify-content: center; }
+nav { position: sticky; top: 4.25rem; align-self: start; max-height: calc(100vh - 5.5rem); overflow-y: auto; }
+.nav-group { margin-bottom: 1rem; }
+.nav-group h2 { font-size: 0.85rem; font-weight: 600; color: var(--soft); padding: 0 0.6rem 0.2rem; }
+.nav-item {
+  display: flex; justify-content: space-between; gap: 0.75rem; width: 100%;
+  padding: 0.35rem 0.6rem; border: 0; border-radius: 4px; background: none; text-align: left;
+}
+.nav-item:hover { background: var(--shade); }
+.nav-item[aria-current] { background: var(--sea); font-weight: 600; }
+.count { color: var(--soft); white-space: nowrap; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.title { font: 700 1.6rem var(--serif); }
+.intro { margin-top: 0.4rem; color: var(--soft); max-width: 60ch; }
+.square { display: flex; justify-content: space-between; align-items: baseline; margin: 1.75rem 0 0.5rem; }
+.square h3 { font: 700 1.1rem var(--serif); }
+.tally { color: var(--soft); font-size: 0.9rem; }
+.tally.short { color: var(--red); font-weight: 600; }
+
+.card {
+  display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start;
+  margin-bottom: 0.6rem; padding: 0.85rem 1rem;
+  background: var(--card); border: 1px solid var(--rule); border-radius: 4px;
+}
+.card.new { background: #eaf1ec; border-color: #a9c0b2; }
+.card.instead { margin-left: 2rem; }
+.text { flex: 1; min-width: 0; }
+.tag { font-size: 0.85rem; font-weight: 600; color: var(--green); }
+.tag.hard { color: var(--red); }
+.clue { font: 1.1rem/1.4 var(--serif); }
+.answer { margin-top: 0.3rem; font-weight: 600; }
+.small { font-size: 0.9rem; color: var(--soft); }
+.picture { display: block; max-width: 14rem; max-height: 8rem; margin: 0.5rem 0; }
+.note { width: 100%; margin-top: 0.5rem; padding: 0.25rem 0; border: 0; border-bottom: 1px solid var(--rule); background: none; font-size: 0.9rem; }
+.note::placeholder { color: #7a6750; }
+.card.ditch .clue, .card.ditch .answer { text-decoration: line-through; color: var(--soft); }
+
+.buttons { display: grid; gap: 0.4rem; flex: 0 0 6.5rem; }
+.buttons button, .rest { min-height: 2.6rem; border: 1px solid var(--sea-deep); border-radius: 4px; background: #fff; font-weight: 600; }
+.buttons button:hover { background: var(--sea); }
+.buttons .ditch { border-color: var(--red); color: var(--red); }
+.buttons .ditch:hover { background: #f6dcd9; }
+.buttons [aria-pressed='true'].keep { background: var(--sea-deep); color: #fff; }
+.buttons [aria-pressed='true'].ditch { background: var(--red); color: #fff; }
+.rest { width: 100%; margin: 1.5rem 0 3rem; min-height: 3rem; background: var(--sea); }
+.rest:hover { background: #a9c6c6; }
+
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem; }
+  nav { position: static; display: flex; max-height: none; overflow-x: auto; gap: 1rem; padding-bottom: 0.5rem; }
+  .nav-group { flex: none; width: 15rem; margin: 0; }
+}
+@media (max-width: 520px) {
+  .card { flex-direction: column; }
+  .card.instead { margin-left: 1rem; }
+  .buttons { grid-template-columns: 1fr 1fr; flex: none; width: 100%; }
+}

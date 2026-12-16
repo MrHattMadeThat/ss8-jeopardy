@@ -50,14 +50,16 @@ export const TERM = [
       [ // 200
         q('What gives a police officer the authority to stop a car?', 'The law', 'Also accept: the government.',
           ['The law', 'The siren', 'A vote', 'The driver']),
-        q('Which word means you can make something happen, allowed or not?', 'Power', 'Power is being able to. Authority is being allowed to.',
-          ['Power', 'Permission', 'Authority', 'Equality']),
+        q('Who has the authority to give a driver a speeding ticket?', 'A police officer', null,
+          ['A police officer', 'A bus driver', 'A firefighter', 'A store owner']),
       ],
       [ // 300
         q('A bully grabs your hat and keeps it. Is that power or authority?', 'Power', 'They can do it, but they have no right to.',
           ['Power', 'Authority', 'Both of them', 'Neither of them']),
         q('A team picks its captain. Where does the captain get authority?', 'The team agreed to it', 'Authority comes from the law or from agreement.',
           ['The team agreed to it', 'The law says so', 'The captain is strongest', 'The captain is oldest']),
+        q('Which word means you can make something happen, allowed or not?', 'Power', 'Power is being able to. Authority is being allowed to.',
+          ['Power', 'Permission', 'Authority', 'Equality']),
       ],
       [ // 400
         q('Which document protects Canadians from unfair laws?', 'The Charter', 'The Canadian Charter of Rights and Freedoms.',
